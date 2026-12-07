@@ -1,4 +1,4 @@
-"""Storage package for Secure E-Voting System."""
+"""Pacote de armazenamento do Sistema de Votação Eletrônica Segura."""
 
 from evoting.storage.database import (
     AuthorityModel,

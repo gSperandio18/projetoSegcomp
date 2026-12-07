@@ -1,4 +1,4 @@
-"""Cryptographic primitives package for Secure E-Voting System."""
+"""Pacote de primitivas criptográficas do Sistema de Votação Eletrônica Segura."""
 
 from evoting.crypto.dkg import (
     combine_decryption_shares_and_recover,

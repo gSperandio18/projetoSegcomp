@@ -1,8 +1,8 @@
-"""Module 1: RSA-2048 Digital Signatures & Identity Verification.
+"""Módulo 1: Assinaturas Digitais RSA-2048 e Verificação de Identidade.
 
-Educational stubs and specifications for Voter Identity, Ballot Authentication,
-and Non-repudiation in Electronic Voting.
-Assigned to: Integrante 1 (Dev A)
+Especificações e implementação para Identidade de Eleitor, Autenticação de Cédula
+e Não Repúdio em Votação Eletrônica.
+Atribuído a: Integrante 1 (Dev A)
 """
 
 import json
@@ -22,119 +22,80 @@ def generate_voter_rsa_keypair(
     key_size: int = DEFAULT_RSA_KEY_SIZE,
     public_exponent: int = DEFAULT_RSA_PUBLIC_EXPONENT,
 ) -> tuple[rsa.RSAPrivateKey, rsa.RSAPublicKey]:
-    """Generate an RSA keypair for a registered voter.
+    """Gera um par de chaves RSA para um eleitor registrado.
 
-        Parameters
-        ----------
-        key_size : int, optional
-            Bit length of modulus n = p * q, by default 2048.
-        public_exponent : int, optional
-            Public exponent e (typically 65537 / F4), by default 65537.
+    Utiliza geração criptograficamente segura de primos para construir o módulo
+    ``n = p * q`` com o tamanho em bits e expoente público especificados.
 
-        Returns
-        -------
-        Tuple[rsa.RSAPrivateKey, rsa.RSAPublicKey]
-            The private signing key and public verification key.
+    Args:
+        key_size (int, optional): Tamanho em bits do módulo ``n = p * q`` (padrão ``2048``).
+            Precondition: ``isinstance(key_size, int) and key_size >= 2048``.
+        public_exponent (int, optional): Expoente público ``e`` (padrão ``65537``).
+            Precondition: ``isinstance(public_exponent, int) and public_exponent >= 3``.
 
-        Notes
-        -----
-        Mathematical Invariants:
-    - n = p * q, where p and q are large distinct prime numbers generated via CSPRNG.
-    - lambda(n) = lcm(p-1, q-1) or phi(n) = (p-1)*(q-1).
-    - e and phi(n) must be coprime: gcd(e, phi(n)) == 1.
-    - d = e^(-1) mod phi(n).
-    - Public key is (n, e); Private key is (n, d).
-
-        Security Pitfalls:
-    - Never use small exponents (e.g. e = 3) without strict padding to avoid cube root attacks.
-    - Never use moduli < 2048 bits for production voting systems.
-    - Ensure robust random prime generation to prevent Coppersmith or Fermat factorization.
-
-        TODO (Module 1 - Dev A):
-    1. Call `rsa.generate_private_key(public_exponent=public_exponent, key_size=key_size)`.
-    2. Extract public key via `private_key.public_key()`.
-    3. Return `(private_key, public_key)`.
+    Returns:
+        tuple[rsa.RSAPrivateKey, rsa.RSAPublicKey]: Tupla contendo a chave privada de assinatura
+            e a chave pública de verificação.
+            Postcondition: ``isinstance(result, tuple) and len(result) == 2``.
     """
+    assert isinstance(key_size, int) and key_size >= 2048, "key_size deve ser um inteiro >= 2048."
+    assert isinstance(public_exponent, int) and public_exponent >= 3, "public_exponent deve ser um inteiro >= 3."
+
     private_key = rsa.generate_private_key(
         public_exponent=public_exponent,
         key_size=key_size,
     )
 
     public_key = private_key.public_key()
+    result = (private_key, public_key)
 
-    return private_key, public_key
+    assert isinstance(result, tuple) and len(result) == 2, "result deve ser uma tupla com duas chaves."
+    return result
 
 
 def canonicalize_payload(payload: dict[str, Any]) -> bytes:
-    """Serialize a dictionary into a deterministic canonical UTF-8 byte stream.
+    """Serializa um dicionário em um fluxo de bytes UTF-8 canônico determinístico.
 
-        Parameters
-        ----------
-        payload : Dict[str, Any]
-            Arbitrary dictionary representing ballot or voting message.
+    Ordena as chaves e usa separadores JSON mínimos para garantir que o hash
+    SHA-256 seja idêntico para dicionários equivalentes.
 
-        Returns
-        -------
-        bytes
-            Canonical byte sequence with sorted keys and minimal JSON delimiters.
+    Args:
+        payload (dict[str, Any]): Dicionário arbitrário representando uma cédula ou mensagem.
+            Precondition: ``isinstance(payload, dict)``.
 
-        Notes
-        -----
-        Mathematical Invariants:
-    - Digital signatures authenticate byte sequences, not high-level abstract objects.
-    - The mapping `canonicalize: Dict -> bytes` MUST be deterministic and injective:
-          forall d1, d2: d1 == d2 <=> canonicalize(d1) == canonicalize(d2).
-
-        Security Pitfalls:
-    - In Python, dictionary key ordering or varying indentation/spaces will alter
-          the resulting SHA-256 hash, causing legitimate signatures to fail verification.
-    - Floating point serialization can introduce non-determinism; ensure integer IDs.
-
-        TODO (Module 1 - Dev A):
-    1. Serialize payload using `json.dumps(payload, sort_keys=True, separators=(',', ':'))`.
-    2. Encode string to UTF-8 bytes: `.encode('utf-8')`.
-    3. Return resulting bytes.
+    Returns:
+        bytes: Sequência de bytes canônica com chaves ordenadas e delimitadores mínimos.
+            Postcondition: ``isinstance(result, bytes) and len(result) > 0``.
     """
-    return json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    assert isinstance(payload, dict), "payload deve ser um dicionário."
+
+    result = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
+
+    assert isinstance(result, bytes) and len(result) > 0, "result deve ser bytes não vazios."
+    return result
 
 
 def sign_ballot_payload(
     private_key: rsa.RSAPrivateKey,
     payload: dict[str, Any],
 ) -> bytes:
-    """Digitally sign a canonicalized ballot payload using RSA-PSS and SHA-256.
+    """Assina digitalmente um payload de cédula canonicalizado usando RSA-PSS e SHA-256.
 
-        Parameters
-        ----------
-        private_key : rsa.RSAPrivateKey
-            The voter's private signing key.
-        payload : Dict[str, Any]
-            The ballot content (e.g., encrypted candidate vectors).
+    Aplica preenchimento probabilístico PSS com MGF1-SHA256 e comprimento máximo de salt.
 
-        Returns
-        -------
-        bytes
-            Raw signature bytes.
+    Args:
+        private_key (rsa.RSAPrivateKey): A chave privada de assinatura do eleitor.
+            Precondition: ``isinstance(private_key, rsa.RSAPrivateKey)``.
+        payload (dict[str, Any]): O conteúdo da cédula (ex.: vetores cifrados de candidatos).
+            Precondition: ``isinstance(payload, dict)``.
 
-        Notes
-        -----
-        Mathematical Invariants:
-    - Signature s = (m_padded)^d mod n.
-    - RSA-PSS incorporates random salt and mask generation (MGF1 with SHA-256),
-          providing provable security against chosen-message attacks.
-
-        Security Pitfalls:
-    - Never sign raw digests with textbook RSA (s = H(m)^d mod n) without padding,
-          due to homomorphic malleability (s1 * s2 = (m1 * m2)^d mod n).
-    - Always use PSS padding with maximum salt length or matching hash length.
-
-        TODO (Module 1 - Dev A):
-    1. Canonicalize payload to bytes using `canonicalize_payload(payload)`.
-    2. Sign data using `private_key.sign()`:
-      - padding: `padding.PSS(mgf=padding.MGF1(hashes.SHA256()), salt_length=padding.PSS.MAX_LENGTH)`
-      - algorithm: `hashes.SHA256()`
-    3. Return the signature bytes.
+    Returns:
+        bytes: Bytes brutos da assinatura digital.
+            Postcondition: ``isinstance(result, bytes) and len(result) > 0``.
     """
+    assert isinstance(private_key, rsa.RSAPrivateKey), "private_key deve ser uma RSAPrivateKey."
+    assert isinstance(payload, dict), "payload deve ser um dicionário."
+
     data = canonicalize_payload(payload)
 
     signature = private_key.sign(
@@ -146,6 +107,7 @@ def sign_ballot_payload(
         hashes.SHA256(),
     )
 
+    assert isinstance(signature, bytes) and len(signature) > 0, "signature deve ser bytes não vazios."
     return signature
 
 
@@ -154,7 +116,25 @@ def verify_ballot_signature(
     signature: bytes,
     payload: dict[str, Any],
 ) -> bool:
-    """Verify an RSA-PSS digital signature against a ballot payload."""
+    """Verifica uma assinatura digital RSA-PSS em relação a um payload de cédula.
+
+    Canonicaliza o payload e valida a assinatura com a chave pública do eleitor.
+
+    Args:
+        public_key (rsa.RSAPublicKey): Chave pública de verificação do eleitor.
+            Precondition: ``isinstance(public_key, rsa.RSAPublicKey)``.
+        signature (bytes): Assinatura digital em bytes a ser validada.
+            Precondition: ``isinstance(signature, bytes)``.
+        payload (dict[str, Any]): Payload original da cédula.
+            Precondition: ``isinstance(payload, dict)``.
+
+    Returns:
+        bool: ``True`` se a assinatura for válida, ``False`` caso contrário.
+            Postcondition: ``isinstance(result, bool)``.
+    """
+    assert isinstance(public_key, rsa.RSAPublicKey), "public_key deve ser uma RSAPublicKey."
+    assert isinstance(signature, bytes), "signature deve ser bytes."
+    assert isinstance(payload, dict), "payload deve ser um dicionário."
 
     data = canonicalize_payload(payload)
 
@@ -168,10 +148,12 @@ def verify_ballot_signature(
             ),
             hashes.SHA256(),
         )
-        return True
-
+        result = True
     except InvalidSignature:
-        return False
+        result = False
+
+    assert isinstance(result, bool), "result deve ser um booleano."
+    return result
 
 
 def check_voter_eligibility_and_unicity(
@@ -179,15 +161,38 @@ def check_voter_eligibility_and_unicity(
     registered_voters: set[str],
     cast_voters: set[str],
 ) -> tuple[bool, str]:
-    """Check if a voter is registered and has not voted yet."""
+    """Verifica se um eleitor está registrado e ainda não depositou seu voto.
+
+    Checa a pertinência no conjunto de eleitores registrados e a ausência no
+    conjunto de eleitores que já votaram.
+
+    Args:
+        voter_id (str): Identificador único do eleitor.
+            Precondition: ``isinstance(voter_id, str) and len(voter_id) > 0``.
+        registered_voters (set[str]): Conjunto de IDs de eleitores registrados.
+            Precondition: ``isinstance(registered_voters, set)``.
+        cast_voters (set[str]): Conjunto de IDs de eleitores que já votaram.
+            Precondition: ``isinstance(cast_voters, set)``.
+
+    Returns:
+        tuple[bool, str]: Tupla ``(elegível, motivo)`` indicando se o eleitor pode votar.
+            Postcondition: ``isinstance(result, tuple) and len(result) == 2 and isinstance(result[0], bool)``.
+    """
+    assert isinstance(voter_id, str) and len(voter_id) > 0, "voter_id deve ser uma string não vazia."
+    assert isinstance(registered_voters, set), "registered_voters deve ser um conjunto."
+    assert isinstance(cast_voters, set), "cast_voters deve ser um conjunto."
 
     if voter_id not in registered_voters:
-        return False, "Voter not registered"
+        result = (False, "Voter not registered")
+    elif voter_id in cast_voters:
+        result = (False, "Double voting detected")
+    else:
+        result = (True, "OK")
 
-    if voter_id in cast_voters:
-        return False, "Double voting detected"
-
-    return True, "OK"
+    assert isinstance(result, tuple) and len(result) == 2 and isinstance(result[0], bool), (
+        "result deve ser uma tupla (bool, str)."
+    )
+    return result
 
 
 __all__ = [

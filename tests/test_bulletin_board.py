@@ -104,12 +104,8 @@ class TestBulletinBoardHashChain:
         ballot_a = {"Alice": {"c1": 10, "c2": 20}, "Bob": {"c1": 30, "c2": 40}}
         ballot_b = {"Bob": {"c2": 40, "c1": 30}, "Alice": {"c2": 20, "c1": 10}}
 
-        hash_a = compute_block_hash(
-            "0" * 64, 1, "voter_1", ballot_a, "abcd", "2026-11-23T12:00:00Z"
-        )
-        hash_b = compute_block_hash(
-            "0" * 64, 1, "voter_1", ballot_b, "abcd", "2026-11-23T12:00:00Z"
-        )
+        hash_a = compute_block_hash("0" * 64, 1, "voter_1", ballot_a, "abcd", "2026-11-23T12:00:00Z")
+        hash_b = compute_block_hash("0" * 64, 1, "voter_1", ballot_b, "abcd", "2026-11-23T12:00:00Z")
 
         assert len(hash_a) == 64
         int(hash_a, 16)  # Valid hexadecimal string
@@ -118,22 +114,11 @@ class TestBulletinBoardHashChain:
     def test_compute_block_hash_avalanche_on_all_fields(self):
         """Changing any single field in a block must produce a different SHA-256 digest."""
         base_ballot = {"Alice": {"c1": 10, "c2": 20}}
-        base_hash = compute_block_hash(
-            "0" * 64, 1, "voter_1", base_ballot, "abcd", "2026-11-23T12:00:00Z"
-        )
+        base_hash = compute_block_hash("0" * 64, 1, "voter_1", base_ballot, "abcd", "2026-11-23T12:00:00Z")
 
-        assert (
-            compute_block_hash("1" * 64, 1, "voter_1", base_ballot, "abcd", "2026-11-23T12:00:00Z")
-            != base_hash
-        )
-        assert (
-            compute_block_hash("0" * 64, 2, "voter_1", base_ballot, "abcd", "2026-11-23T12:00:00Z")
-            != base_hash
-        )
-        assert (
-            compute_block_hash("0" * 64, 1, "voter_2", base_ballot, "abcd", "2026-11-23T12:00:00Z")
-            != base_hash
-        )
+        assert compute_block_hash("1" * 64, 1, "voter_1", base_ballot, "abcd", "2026-11-23T12:00:00Z") != base_hash
+        assert compute_block_hash("0" * 64, 2, "voter_1", base_ballot, "abcd", "2026-11-23T12:00:00Z") != base_hash
+        assert compute_block_hash("0" * 64, 1, "voter_2", base_ballot, "abcd", "2026-11-23T12:00:00Z") != base_hash
         assert (
             compute_block_hash(
                 "0" * 64,
@@ -145,14 +130,8 @@ class TestBulletinBoardHashChain:
             )
             != base_hash
         )
-        assert (
-            compute_block_hash("0" * 64, 1, "voter_1", base_ballot, "abce", "2026-11-23T12:00:00Z")
-            != base_hash
-        )
-        assert (
-            compute_block_hash("0" * 64, 1, "voter_1", base_ballot, "abcd", "2026-11-23T12:00:01Z")
-            != base_hash
-        )
+        assert compute_block_hash("0" * 64, 1, "voter_1", base_ballot, "abce", "2026-11-23T12:00:00Z") != base_hash
+        assert compute_block_hash("0" * 64, 1, "voter_1", base_ballot, "abcd", "2026-11-23T12:00:01Z") != base_hash
 
     def test_verify_chain_integrity_valid_chain(self):
         """Genesis-only and multi-ballot chains must pass integrity verification."""
@@ -318,13 +297,9 @@ class TestVoterReceipts:
         # Flip first hex nibble (valid hex, invalid RSA-PSS signature)
         first_char = "0" if receipt.server_signature_hex[0] != "0" else "1"
         corrupted_sig = first_char + receipt.server_signature_hex[1:]
-        corrupted_receipt = VoterReceipt.from_dict(
-            {**receipt.to_dict(), "server_signature_hex": corrupted_sig}
-        )
+        corrupted_receipt = VoterReceipt.from_dict({**receipt.to_dict(), "server_signature_hex": corrupted_sig})
         assert verify_receipt(corrupted_receipt, server_pub) is False
 
         # Non-hex string (triggers ValueError handling)
-        malformed_receipt = VoterReceipt.from_dict(
-            {**receipt.to_dict(), "server_signature_hex": "NOT_VALID_HEX"}
-        )
+        malformed_receipt = VoterReceipt.from_dict({**receipt.to_dict(), "server_signature_hex": "NOT_VALID_HEX"})
         assert verify_receipt(malformed_receipt, server_pub) is False

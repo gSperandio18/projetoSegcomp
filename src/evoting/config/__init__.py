@@ -1,4 +1,4 @@
-"""Configuration package for Secure E-Voting System."""
+"""Pacote de configuração do Sistema de Votação Eletrônica Segura."""
 
 from evoting.config.params import (
     DEFAULT_DATABASE_PATH,

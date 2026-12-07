@@ -1,141 +1,97 @@
-"""Modular Arithmetic Cryptographic Primitives.
+"""Primitivas Criptográficas de Aritmética Modular.
 
-Educational stubs and mathematical definitions for large prime field arithmetic.
-Provides low-level functions used across ElGamal encryption, DKG, and verification.
+Stubs educacionais e definições matemáticas para aritmética em corpos primos grandes.
+Fornece funções de baixo nível utilizadas em criptografia ElGamal, DKG e verificação.
 """
 
 
 def mod_pow(base: int, exp: int, mod: int) -> int:
-    """Compute modular exponentiation: (base^exp) mod mod.
+    """Calcula a exponenciação modular: ``(base^exp) mod mod``.
 
-    Parameters
-    ----------
-    base : int
-        The base integer (must be in Z_mod).
-    exp : int
-        The non-negative exponent.
-    mod : int
-        The modulus (e.g., MODP_2048_P). Must be > 1.
+    Executa a redução modular em cada etapa intermediária para evitar exaustão
+    de memória por crescimento arbitrário de inteiros.
 
-    Returns
-    -------
-    int
-        Result of (base^exp) mod mod in the range [0, mod - 1].
+    Args:
+        base (int): O inteiro base (deve pertencer a ``Z_mod``).
+            Precondition: ``isinstance(base, int)``.
+        exp (int): O expoente não negativo.
+            Precondition: ``isinstance(exp, int) and exp >= 0``.
+        mod (int): O módulo (ex.: ``MODP_2048_P``).
+            Precondition: ``isinstance(mod, int) and mod > 1``.
 
-    Notes
-    -----
-    Mathematical Invariants:
-    - Modular reduction must occur at every intermediate multiplication step
-      to prevent memory exhaustion from arbitrary precision integer growth.
-    - Python built-in `pow(base, exp, mod)` implements binary square-and-multiply
-      in C-level arithmetic.
+    Returns:
+        int: Resultado de ``(base^exp) mod mod`` no intervalo ``[0, mod - 1]``.
+            Postcondition: ``isinstance(result, int) and 0 <= result < mod``.
 
-    Security Pitfalls:
-    - Never implement naive `(base ** exp) % mod` in Python! This calculates
-      the full exponentiation first and will exhaust server RAM or hang indefinitely.
-    - Timing channels: standard software square-and-multiply may leak exponent bit
-      patterns through execution timing variance.
-
-    TODO (Shared Crypto Module):
-    1. Validate input types: ensure base, exp, mod are integers.
-    2. Check that mod > 1 and exp >= 0.
-    3. Normalize base = base % mod.
-    4. Compute and return pow(base, exp, mod).
+    Raises:
+        NotImplementedError: Stub educacional ainda não implementado.
     """
-    # TODO: Implement modular exponentiation using Python primitives
+    assert isinstance(base, int), "base deve ser um inteiro."
+    assert isinstance(exp, int) and exp >= 0, "exp deve ser um inteiro não negativo."
+    assert isinstance(mod, int) and mod > 1, "mod deve ser um inteiro maior que 1."
+
+    # TODO: Implementar exponenciação modular usando primitivas do Python
     raise NotImplementedError(
-        "TODO (Crypto Core): Implement modular exponentiation (base^exp mod mod) "
-        "using python primitives (pow(base, exp, mod))."
+        "TODO (Crypto Core): Implementar exponenciação modular (base^exp mod mod) "
+        "usando primitivas do Python (pow(base, exp, mod))."
     )
 
 
 def mod_inverse(a: int, mod: int) -> int:
-    """Compute the modular multiplicative inverse: a^(-1) mod mod.
+    """Calcula o inverso multiplicativo modular: ``a^(-1) mod mod``.
 
-    Such that (a * a^(-1)) = 1 mod mod.
+    Determina o único inteiro ``x`` tal que ``(a * x) = 1 mod mod``.
 
-    Parameters
-    ----------
-    a : int
-        The value to invert (must be coprime to mod).
-    mod : int
-        The modulus (e.g., prime p).
+    Args:
+        a (int): O valor a ser invertido (deve ser coprimo a ``mod``).
+            Precondition: ``isinstance(a, int)``.
+        mod (int): O módulo (ex.: primo ``p``).
+            Precondition: ``isinstance(mod, int) and mod > 1``.
 
-    Returns
-    -------
-    int
-        The unique inverse x in [1, mod - 1] satisfying (a * x) mod mod == 1.
+    Returns:
+        int: O inverso único ``x`` em ``[1, mod - 1]`` satisfazendo ``(a * x) mod mod == 1``.
+            Postcondition: ``isinstance(result, int) and 1 <= result < mod``.
 
-    Raises
-    ------
-    ValueError
-        If gcd(a, mod) != 1 (modular inverse does not exist).
-
-    Notes
-    -----
-    Mathematical Invariants:
-    - By Fermat's Little Theorem, if mod is prime and gcd(a, mod) == 1:
-        a^(mod - 1) = 1 (mod mod)
-        a^(mod - 2) = a^(-1) (mod mod)
-    - Alternatively, the Extended Euclidean Algorithm computes integers x, y
-      such that a*x + mod*y = gcd(a, mod). If gcd == 1, then a*x = 1 (mod mod).
-    - In Python 3.8+, `pow(a, -1, mod)` computes the modular inverse via the
-      Extended Euclidean algorithm.
-
-    Security Pitfalls:
-    - Inverting 0 or a multiple of mod leads to zero division or undefined behavior.
-    - If mod is composite and gcd(a, mod) > 1, no inverse exists. Always catch
-      and handle non-invertible elements.
-
-    TODO (Shared Crypto Module):
-    1. Validate a % mod != 0.
-    2. Compute the modular inverse using pow(a, -1, mod).
-    3. Return the result in [1, mod - 1].
+    Raises:
+        ValueError: Se ``gcd(a, mod) != 1`` (o inverso modular não existe).
+        NotImplementedError: Stub educacional ainda não implementado.
     """
-    # TODO: Implement modular inverse
+    assert isinstance(a, int), "a deve ser um inteiro."
+    assert isinstance(mod, int) and mod > 1, "mod deve ser um inteiro maior que 1."
+
+    # TODO: Implementar inverso modular
     raise NotImplementedError(
-        "TODO (Crypto Core): Implement modular inverse computation (a^(-1) mod mod) "
-        "using pow(a, -1, mod) with coprimality validation."
+        "TODO (Crypto Core): Implementar cálculo de inverso modular (a^(-1) mod mod) "
+        "usando pow(a, -1, mod) com validação de coprimalidade."
     )
 
 
 def generate_secure_random_exponent(p: int, lower_bound: int = 2) -> int:
-    """Generate a cryptographically secure random exponent r in [lower_bound, p - 2].
+    """Gera um expoente aleatório criptograficamente seguro ``r`` em ``[lower_bound, p - 2]``.
 
-    Parameters
-    ----------
-    p : int
-        The prime modulus (e.g., MODP_2048_P).
-    lower_bound : int, optional
-        Minimum value for the exponent, by default 2.
+    Utiliza fonte de aleatoriedade segura do sistema operacional (``secrets``)
+    para amostrar uniformemente no intervalo válido do grupo multiplicativo.
 
-    Returns
-    -------
-    int
-        A cryptographically secure random integer r such that lower_bound <= r <= p - 2.
+    Args:
+        p (int): O módulo primo (ex.: ``MODP_2048_P``).
+            Precondition: ``isinstance(p, int) and p > lower_bound + 1``.
+        lower_bound (int, optional): Valor mínimo para o expoente (padrão ``2``).
+            Precondition: ``isinstance(lower_bound, int) and lower_bound >= 2``.
 
-    Notes
-    -----
-    Mathematical Invariants:
-    - Exponents in Discrete Logarithm and ElGamal schemes must be sampled uniformly
-      from the multiplicative group Z_{p-1}^* or range [2, p - 2].
-    - Trivial exponents (0, 1, p - 1) compromise cipher security.
+    Returns:
+        int: Um inteiro aleatório criptograficamente seguro ``r`` tal que ``lower_bound <= r <= p - 2``.
+            Postcondition: ``isinstance(result, int) and lower_bound <= result <= p - 2``.
 
-    Security Pitfalls:
-    - NEVER use `random.randint` or standard PRNG! It is predictable and allows
-      adversaries to reconstruct private keys and vote choices.
-    - Must use OS-level cryptographically secure random sources: `secrets` module
-      or `os.urandom`.
-
-    TODO (Shared Crypto Module):
-    1. Validate that p > lower_bound + 1.
-    2. Use `secrets.randbelow(p - lower_bound - 1) + lower_bound`.
-    3. Return the sampled integer.
+    Raises:
+        NotImplementedError: Stub educacional ainda não implementado.
     """
-    # TODO: Implement secure exponent generation using secrets
+    assert isinstance(lower_bound, int) and lower_bound >= 2, "lower_bound deve ser um inteiro >= 2."
+    assert isinstance(p, int) and p > lower_bound + 1, "p deve ser um inteiro maior que lower_bound + 1."
+
+    # TODO: Implementar geração segura de expoente usando secrets
     raise NotImplementedError(
-        "TODO (Crypto Core): Implement secure random exponent generation using secrets.randbelow "
-        "ensuring r in [2, p - 2]."
+        "TODO (Crypto Core): Implementar geração segura de expoente aleatório usando secrets.randbelow "
+        "garantindo r em [2, p - 2]."
     )
 
 

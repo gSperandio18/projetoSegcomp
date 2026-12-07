@@ -9,20 +9,21 @@ MKDOCS := mkdocs
 
 help:
 	@echo "========================================================================"
-	@echo "        SECURE E-VOTING SYSTEM - AUTOMATION MAKEFILE (SEGCOMP 2026)"
+	@echo "     SISTEMA DE VOTAÇÃO ELETRÔNICA SEGURA - MAKEFILE (SEGCOMP 2026)"
 	@echo "========================================================================"
-	@echo "  make install     : Install main and development dependencies"
-	@echo "  make lint        : Run code quality linters (Ruff + Pylint)"
-	@echo "  make format      : Automatically format code using Ruff"
-	@echo "  make test        : Run pytest suite with 80%+ coverage enforcement"
-	@echo "  make cov-html    : Generate HTML coverage report"
-	@echo "  make docs-build  : Build technical documentation via MkDocs"
-	@echo "  make db-init     : Initialize SQLite schema for election server"
-	@echo "  make run-demo              : Run complete CLI election simulation (8-stage demo)"
-	@echo "  make run-interactive       : Run user-friendly interactive terminal voting session"
-	@echo "  make run-audit             : Run independent audit script against public demo data"
-	@echo "  make run-audit-interactive : Run independent audit against interactive election data"
-	@echo "  make clean       : Remove temporary cache, coverage, and build artifacts"
+	@echo "  make install     : Instala as dependências principais e de desenvolvimento"
+	@echo "  make lint        : Executa linters de qualidade de código (Ruff + Pylint)"
+	@echo "  make format      : Formata o código automaticamente usando o Ruff"
+	@echo "  make test        : Executa a suíte pytest exigindo cobertura mínima de 80%"
+	@echo "  make cov-html    : Gera relatório de cobertura em HTML"
+	@echo "  make docs-build  : Compila a documentação técnica via MkDocs"
+	@echo "  make docs-serve  : Instancia o servidor de documentação técnica via MkDocs"
+	@echo "  make db-init     : Inicializa o esquema SQLite para o servidor eleitoral"
+	@echo "  make run-demo              : Executa simulação completa via CLI (demo em 8 etapas)"
+	@echo "  make run-interactive       : Executa sessão interativa de votação no terminal"
+	@echo "  make run-audit             : Executa auditoria independente nos dados de demonstração"
+	@echo "  make run-audit-interactive : Executa auditoria independente nos dados da sessão interativa"
+	@echo "  make clean       : Remove caches temporários, cobertura e artefatos de build"
 	@echo "========================================================================"
 
 install:
@@ -42,14 +43,17 @@ test:
 
 cov-html:
 	$(PYTEST) --cov-report=html
-	@echo "Coverage report rendered at htmlcov/index.html"
+	@echo "Relatório de cobertura gerado em htmlcov/index.html"
 
 docs-build:
 	$(MKDOCS) build
 
+docs-serve:
+	$(MKDOCS) serve
+
 db-init:
 	PYTHONPATH=src $(PYTHON) -c "from evoting.storage.database import init_db; init_db()"
-	@echo "Election SQLite database initialized successfully."
+	@echo "Banco de dados SQLite da eleição inicializado com sucesso."
 
 run-demo:
 	PYTHONPATH=src $(PYTHON) bin/election_cli.py
@@ -72,4 +76,4 @@ clean:
 	rm -f election.db audit_report.json interactive_election_data.json
 	find . -type d -name "__pycache__" -exec rm -rf {} +
 	find . -type f -name "*.py[cod]" -delete
-	@echo "Workspace cleaned successfully."
+	@echo "Ambiente limpo com sucesso."

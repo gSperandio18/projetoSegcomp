@@ -1,8 +1,8 @@
-"""Module 4: Append-Only Verifiable Public Bulletin Board.
+"""Módulo 4: Quadro de Avisos Público Verificável Somente de Anexação.
 
-Full implementation of ledger data structures, genesis block setup, database
-persistence hooks, and SHA-256 hash-chaining verification.
-Assigned to: Integrante 4 (Dev D)
+Implementação completa das estruturas de dados do livro-razão, configuração do
+bloco Gênesis, ganchos de persistência em banco e verificação de encadeamento SHA-256.
+Atribuído a: Integrante 4 (Dev D)
 """
 
 import hashlib
@@ -18,24 +18,16 @@ from evoting.storage.database import get_db_session, save_bulletin_block
 
 @dataclass
 class BulletinBlock:
-    """An immutable block recorded on the public bulletin board ledger.
+    """Bloco imutável registrado no livro-razão público do quadro de avisos.
 
-    Attributes
-    ----------
-    index : int
-        Zero-indexed position in the chain (0 = Genesis).
-    previous_hash : str
-        Hex-encoded SHA-256 hash of block index - 1.
-    block_hash : str
-        Hex-encoded SHA-256 hash of this block.
-    voter_id : str
-        Identifier of the casting voter (or 'GENESIS').
-    ballot_data : Dict[str, Any]
-        Encrypted candidate ciphertexts payload.
-    voter_signature_hex : str
-        Hex-encoded RSA digital signature of the voter.
-    timestamp : str
-        ISO 8601 UTC timestamp of block creation.
+    Attributes:
+        index (int): Posição indexada a partir de zero na cadeia (0 = Gênesis).
+        previous_hash (str): Hash SHA-256 em hexadecimal do bloco ``index - 1``.
+        block_hash (str): Hash SHA-256 em hexadecimal deste bloco.
+        voter_id (str): Identificador do eleitor autor da cédula (ou ``SYSTEM_GENESIS``).
+        ballot_data (dict[str, Any]): Payload dos textos cifrados dos candidatos.
+        voter_signature_hex (str): Assinatura digital RSA do eleitor em hexadecimal.
+        timestamp (str): Carimbo de data/hora ISO 8601 UTC da criação do bloco.
     """
 
     index: int
@@ -47,13 +39,32 @@ class BulletinBlock:
     timestamp: str
 
     def to_dict(self) -> dict[str, Any]:
-        """Convert block to dictionary format."""
-        return asdict(self)
+        """Converte o bloco para formato de dicionário.
+
+        Returns:
+            dict[str, Any]: Dicionário com todos os campos do bloco.
+                Postcondition: ``isinstance(result, dict) and "block_hash" in result``.
+        """
+        result = asdict(self)
+        assert isinstance(result, dict) and "block_hash" in result, "result deve ser um dicionário contendo block_hash."
+        return result
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> "BulletinBlock":
-        """Deserialize block from dictionary."""
-        return cls(
+        """Desserializa um ``BulletinBlock`` a partir de um dicionário.
+
+        Args:
+            data (dict[str, Any]): Dicionário contendo os campos do bloco.
+                Precondition: ``isinstance(data, dict) and "index" in data and "block_hash" in data``.
+
+        Returns:
+            BulletinBlock: Instância reconstruída do bloco.
+                Postcondition: ``isinstance(result, BulletinBlock)``.
+        """
+        assert isinstance(data, dict) and "index" in data and "block_hash" in data, (
+            "data deve ser um dicionário contendo index e block_hash."
+        )
+        result = cls(
             index=int(data["index"]),
             previous_hash=str(data["previous_hash"]),
             block_hash=str(data["block_hash"]),
@@ -62,6 +73,8 @@ class BulletinBlock:
             voter_signature_hex=str(data["voter_signature_hex"]),
             timestamp=str(data["timestamp"]),
         )
+        assert isinstance(result, BulletinBlock), "result deve ser uma instância de BulletinBlock."
+        return result
 
 
 def compute_block_hash(
@@ -72,39 +85,36 @@ def compute_block_hash(
     voter_signature_hex: str,
     timestamp: str,
 ) -> str:
-    """Compute the SHA-256 integrity hash for a bulletin board block.
+    """Calcula o hash de integridade SHA-256 para um bloco do quadro de avisos.
 
-    Parameters
-    ----------
-    previous_hash : str
-        Hash of the preceding block (H_{k-1}).
-    index : int
-        Block index k.
-    voter_id : str
-        Voter identifier.
-    ballot_data : Dict[str, Any]
-        Encrypted ballot dictionary.
-    voter_signature_hex : str
-        Hex-encoded signature.
-    timestamp : str
-        Timestamp string.
+    Forma uma cadeia criptográfica na qual qualquer alteração em um bloco ``k``
+    invalida seu hash e todos os hashes subsequentes.
 
-    Returns
-    -------
-    str
-        Hexadecimal SHA-256 digest H_k.
+    Args:
+        previous_hash (str): Hash do bloco anterior (``H_{k-1}``).
+            Precondition: ``isinstance(previous_hash, str) and len(previous_hash) > 0``.
+        index (int): Índice do bloco ``k``.
+            Precondition: ``isinstance(index, int) and index >= 0``.
+        voter_id (str): Identificador do eleitor.
+            Precondition: ``isinstance(voter_id, str) and len(voter_id) > 0``.
+        ballot_data (dict[str, Any]): Dicionário da cédula cifrada.
+            Precondition: ``isinstance(ballot_data, dict)``.
+        voter_signature_hex (str): Assinatura em hexadecimal.
+            Precondition: ``isinstance(voter_signature_hex, str)``.
+        timestamp (str): String de carimbo de data/hora.
+            Precondition: ``isinstance(timestamp, str) and len(timestamp) > 0``.
 
-    Notes
-    -----
-    Mathematical Invariants:
-        H_k = SHA-256(H_{k-1} || index || voter_id || canonical(ballot_data) || sig || timestamp)
-    This creates a cryptographic Merkle-like chain where altering any block k
-    invalidates H_k and all subsequent block hashes H_{k+1}, ..., H_N.
+    Returns:
+        str: Resumo SHA-256 em hexadecimal ``H_k``.
+            Postcondition: ``isinstance(result, str) and len(result) == 64``.
+    """
+    assert isinstance(previous_hash, str) and len(previous_hash) > 0, "previous_hash deve ser uma string não vazia."
+    assert isinstance(index, int) and index >= 0, "index deve ser um inteiro não negativo."
+    assert isinstance(voter_id, str) and len(voter_id) > 0, "voter_id deve ser uma string não vazia."
+    assert isinstance(ballot_data, dict), "ballot_data deve ser um dicionário."
+    assert isinstance(voter_signature_hex, str), "voter_signature_hex deve ser uma string."
+    assert isinstance(timestamp, str) and len(timestamp) > 0, "timestamp deve ser uma string não vazia."
 
-    Security Pitfalls:
-    - Omission of voter_signature or timestamp in the hash allows signature substitution attacks.
-    - Ambiguous delimiter concatenation: concatenating raw strings without canonical serialization
-      can allow extension attacks."""
     try:
         canonical_ballot_bytes = canonicalize_payload(ballot_data)
     except NotImplementedError:
@@ -128,19 +138,29 @@ def compute_block_hash(
         separators=(",", ":"),
     ).encode("utf-8")
 
-    return hashlib.sha256(composite_payload).hexdigest()
+    result = hashlib.sha256(composite_payload).hexdigest()
+    assert isinstance(result, str) and len(result) == 64, "result deve ser um hash SHA-256 de 64 caracteres."
+    return result
 
 
 class AppendOnlyBulletinBoard:
-    """Public, verifiable, append-only bulletin board ledger."""
+    """Livro-razão público, verificável e somente de anexação do quadro de avisos.
+
+    Args:
+        db_path (str | None, optional): Caminho opcional para o banco SQLite.
+            Precondition: ``db_path is None or (isinstance(db_path, str) and len(db_path) > 0)``.
+    """
 
     def __init__(self, db_path: str | None = None) -> None:
+        assert db_path is None or (isinstance(db_path, str) and len(db_path) > 0), (
+            "db_path deve ser None ou uma string não vazia."
+        )
         self.db_path: str | None = db_path
         self.chain: list[BulletinBlock] = []
         self._init_genesis()
 
     def _init_genesis(self) -> None:
-        """Create and append the Genesis block."""
+        """Cria e anexa o bloco Gênesis."""
         now = datetime.now(timezone.utc).isoformat()
         try:
             genesis_hash = compute_block_hash(
@@ -171,22 +191,24 @@ class AppendOnlyBulletinBoard:
         encrypted_ballot: dict[str, Any],
         signature_bytes: bytes,
     ) -> BulletinBlock:
-        """Append a newly cast and authenticated ballot to the bulletin board.
+        """Anexa uma cédula recém-depositada e autenticada ao quadro de avisos.
 
-        Parameters
-        ----------
-        voter_id : str
-            Identifier of casting voter.
-        encrypted_ballot : Dict[str, Any]
-            Encrypted candidate ciphertexts.
-        signature_bytes : bytes
-            Voter's RSA digital signature.
+        Args:
+            voter_id (str): Identificador do eleitor autor da cédula.
+                Precondition: ``isinstance(voter_id, str) and len(voter_id) > 0``.
+            encrypted_ballot (dict[str, Any]): Textos cifrados dos candidatos.
+                Precondition: ``isinstance(encrypted_ballot, dict)``.
+            signature_bytes (bytes): Assinatura digital RSA do eleitor.
+                Precondition: ``isinstance(signature_bytes, (bytes, str))``.
 
-        Returns
-        -------
-        BulletinBlock
-            The newly created and committed block.
+        Returns:
+            BulletinBlock: O bloco recém-criado e registrado na cadeia.
+                Postcondition: ``isinstance(result, BulletinBlock) and result.index == len(self.chain) - 1``.
         """
+        assert isinstance(voter_id, str) and len(voter_id) > 0, "voter_id deve ser uma string não vazia."
+        assert isinstance(encrypted_ballot, dict), "encrypted_ballot deve ser um dicionário."
+        assert isinstance(signature_bytes, (bytes, str)), "signature_bytes deve ser bytes ou string."
+
         prev_block = self.chain[-1]
         new_index = len(self.chain)
         if isinstance(signature_bytes, bytes):
@@ -231,26 +253,23 @@ class AppendOnlyBulletinBoard:
                     timestamp=block.timestamp,
                 )
 
+        assert isinstance(block, BulletinBlock) and block.index == len(self.chain) - 1, (
+            "block deve corresponder ao último bloco da cadeia."
+        )
         return block
 
     def verify_chain_integrity(self) -> bool:
-        """Verify the full cryptographic hash-chain continuity from Genesis to tail.
+        """Verifica a continuidade criptográfica completa da cadeia de hashes do Gênesis ao fim.
 
-        Returns
-        -------
-        bool
-            True if all block hashes match and chain is unbroken; False if tampering detected.
-
-        Notes
-        -----
-        Verification Invariants:
-        1. Block 0 must have previous_hash == GENESIS_PREVIOUS_HASH.
-        2. For every k >= 1:
-           block[k].previous_hash == block[k - 1].block_hash.
-        3. For every block k:
-           block[k].block_hash == compute_block_hash(...block[k] fields...)."""
+        Returns:
+            bool: ``True`` se todos os hashes conferirem e a cadeia estiver íntegra;
+                ``False`` caso seja detectada adulteração.
+                Postcondition: ``isinstance(result, bool)``.
+        """
         if not self.chain:
-            return False
+            result = False
+            assert isinstance(result, bool), "result deve ser um booleano."
+            return result
 
         for expected_index, block in enumerate(self.chain):
             if block.index != expected_index:
@@ -278,11 +297,24 @@ class AppendOnlyBulletinBoard:
         return True
 
     def export_chain_json(self) -> str:
-        """Export full ledger chain to JSON string."""
-        return json.dumps([b.to_dict() for b in self.chain], indent=2)
+        """Exporta toda a cadeia do livro-razão para uma string JSON.
+
+        Returns:
+            str: Representação JSON indentada da cadeia.
+                Postcondition: ``isinstance(result, str) and len(result) > 0``.
+        """
+        result = json.dumps([b.to_dict() for b in self.chain], indent=2)
+        assert isinstance(result, str) and len(result) > 0, "result deve ser uma string JSON não vazia."
+        return result
 
     def load_from_list(self, blocks: list[dict[str, Any]]) -> None:
-        """Load bulletin board chain from list of block dictionaries."""
+        """Carrega a cadeia do quadro de avisos a partir de uma lista de dicionários de blocos.
+
+        Args:
+            blocks (list[dict[str, Any]]): Lista de dicionários representando blocos.
+                Precondition: ``isinstance(blocks, list)``.
+        """
+        assert isinstance(blocks, list), "blocks deve ser uma lista."
         self.chain = [BulletinBlock.from_dict(b) for b in blocks]
 
 

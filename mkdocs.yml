@@ -1,6 +1,6 @@
-site_name: Secure E-Voting Technical Documentation
-site_description: Architecture, Threat Model, and Cryptographic Specifications for Verifiable Electronic Voting
-site_author: Student Engineering Team
+site_name: Documentação Técnica do Sistema de Votação Eletrônica Segura
+site_description: Arquitetura, Modelo de Ameaças e Especificações Criptográficas para Votação Eletrônica Verificável
+site_author: Equipe de Engenharia SegComp
 
 theme:
   name: material
@@ -28,8 +28,20 @@ extra_javascript:
   - https://polyfill.io/v3/polyfill.min.js?features=es6
   - https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js
 
+plugins:
+  - search
+  - mkdocstrings:
+      handlers:
+        python:
+          paths: [src]
+          options:
+            docstring_style: google
+            show_source: true
+            show_root_heading: true
+
 nav:
-  - Home: index.md
-  - Cryptographic Architecture: architecture.md
-  - Threat Model & Security Analysis: threat_model.md
-  - Independent Audit Guide: audit_guide.md
+  - Início: index.md
+  - Arquitetura Criptográfica: architecture.md
+  - Modelo de Ameaças e Análise de Segurança: threat_model.md
+  - Guia do Auditor Independente: audit_guide.md
+  - Referência da API: api_reference.md

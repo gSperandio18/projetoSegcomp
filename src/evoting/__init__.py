@@ -1,7 +1,7 @@
-"""Secure E-Voting System Package.
+"""Pacote do Sistema de Votação Eletrônica Segura.
 
-Verifiable Electronic Voting Architecture using Exponential ElGamal,
-Distributed Key Generation (DKG), Append-Only Bulletin Board, and RSA Signatures.
+Arquitetura de Votação Eletrônica Verificável utilizando ElGamal Exponencial,
+Geração Distribuída de Chaves (DKG), Quadro de Avisos Somente de Anexação e Assinaturas RSA.
 """
 
 from evoting.auditor import ElectionAuditor

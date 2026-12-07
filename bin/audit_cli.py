@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Module 5: Standalone Independent Audit CLI.
+"""Módulo 5: CLI Autônoma de Auditoria Independente.
 
-Zero-trust verifier CLI executing cryptographic checks over public election records:
-  - Ledger hash-chain continuity & tamper detection
-  - Voter RSA digital signatures & unicity enforcement
-  - Homomorphic product tally recomputation
-  - Threshold decryption shares consistency
+CLI verificadora zero-trust que executa verificações criptográficas sobre registros
+públicos da eleição:
+  - Continuidade da cadeia de hashes do livro-razão e detecção de adulteração
+  - Assinaturas digitais RSA de eleitores e garantia de unicidade
+  - Recálculo da apuração por produto homomórfico
+  - Consistência das parcelas de decifragem por limiar
 """
 
 import argparse
@@ -29,45 +30,76 @@ from evoting.storage.database import get_all_blocks, get_db_session
 
 
 def format_table_row(col1: str, col2: str, col3: str, width: int = 74) -> str:
-    """Format three columns inside a fixed-width CLI table."""
+    """Formata três colunas dentro de uma tabela de largura fixa na CLI.
+
+    Args:
+        col1 (str): Texto da primeira coluna (etapa de verificação).
+            Precondition: ``isinstance(col1, str)``.
+        col2 (str): Texto da segunda coluna (status).
+            Precondition: ``isinstance(col2, str)``.
+        col3 (str): Texto da terceira coluna (resumo dos detalhes).
+            Precondition: ``isinstance(col3, str)``.
+        width (int, optional): Largura total da linha (padrão ``74``).
+            Precondition: ``isinstance(width, int) and width >= 50``.
+
+    Returns:
+        str: Linha formatada com separadores verticais.
+            Postcondition: ``isinstance(result, str) and len(result) > 0``.
+    """
+    assert isinstance(col1, str), "col1 deve ser uma string."
+    assert isinstance(col2, str), "col2 deve ser uma string."
+    assert isinstance(col3, str), "col3 deve ser uma string."
+    assert isinstance(width, int) and width >= 50, "width deve ser um inteiro >= 50."
+
     c1 = col1.ljust(34)
     c2 = col2.center(12)
     c3 = col3.ljust(width - 50)
-    return f"| {c1} | {c2} | {c3} |"
+    result = f"| {c1} | {c2} | {c3} |"
+
+    assert isinstance(result, str) and len(result) > 0, "result deve ser uma string não vazia."
+    return result
 
 
 def print_audit_report(report: AuditReport, verbose: bool = False) -> None:
-    """Render a structured ANSI text report to stdout."""
+    """Renderiza um relatório estruturado em texto ANSI na saída padrão.
+
+    Args:
+        report (AuditReport): Relatório de auditoria completo a ser exibido.
+            Precondition: ``isinstance(report, AuditReport)``.
+        verbose (bool, optional): Se deve imprimir detalhes completos e erros.
+            Precondition: ``isinstance(verbose, bool)``.
+    """
+    assert isinstance(report, AuditReport), "report deve ser um AuditReport."
+    assert isinstance(verbose, bool), "verbose deve ser um booleano."
+
     border = "=" * 76
     sub_border = "-" * 76
 
     print(f"\n{border}")
-    print(f"  INDEPENDENT ZERO-TRUST AUDIT REPORT: {report.election_id}")
+    print(f"  RELATÓRIO DE AUDITORIA INDEPENDENTE ZERO-TRUST: {report.election_id}")
     print(f"{border}")
-    print(format_table_row("VERIFICATION STAGE", "STATUS", "DETAILS", 74))
+    print(format_table_row("ETAPA DE VERIFICAÇÃO", "STATUS", "DETALHES", 74))
     print(sub_border)
 
     for item in report.checks:
-        status_str = "[ PASS ]" if item.passed else "[ FAIL ]"
+        status_str = "[ OK ]" if item.passed else "[ FALHA ]"
         summary = item.details if len(item.details) <= 24 else f"{item.details[:21]}..."
         print(format_table_row(item.name, status_str, summary))
         if verbose:
-            print(f"    -> Full details: {item.details}")
+            print(f"    -> Detalhes completos: {item.details}")
             if item.error:
-                print(f"    -> Error: {item.error}")
+                print(f"    -> Erro: {item.error}")
 
     if report.recomputed_tallies:
         print(sub_border)
         tallies_str = ", ".join(f"{k} = {v}" for k, v in report.recomputed_tallies.items())
-        print(f"  VERIFIED TALLIES: {tallies_str}")
+        print(f"  APURAÇÃO VERIFICADA: {tallies_str}")
 
     print(sub_border)
     verdict = (
-        "VERIFIED (AUTHENTIC)"
-        if report.overall_passed
-        else "REJECTED (TAMPERING OR INVALID PROOF DETECTED)"
+        "VERIFICADO (AUTÊNTICO)" if report.overall_passed else "REJEITADO (ADULTERAÇÃO OU PROVA INVÁLIDA DETECTADA)"
     )
-    print(f"  OVERALL AUDIT VERDICT: {verdict}")
+    print(f"  VEREDITO GERAL DA AUDITORIA: {verdict}")
     print(f"{border}\n")
 
 
@@ -78,7 +110,12 @@ def _build_demo_election() -> tuple[
     dict[str, list[int]],
     dict[str, int],
 ]:
-    """Construct a self-contained 3-voter, 3-authority demo dataset."""
+    """Constrói um conjunto de dados de demonstração autocontido com 3 eleitores e 3 autoridades.
+
+    Returns:
+        tuple: Tupla ``(blocks, voter_registry, candidates, candidate_shares, announced_results)``.
+            Postcondition: ``isinstance(result, tuple) and len(result) == 5``.
+    """
     p, g = MODP_2048_P, MODP_2048_G
     authority_secrets = [101, 202, 303]
     joint_h = 1
@@ -88,9 +125,7 @@ def _build_demo_election() -> tuple[
     def canon(payload: dict[str, Any]) -> bytes:
         return json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
 
-    def block_hash(
-        prev_h: str, idx: int, vid: str, ballot: dict[str, Any], sig_hex: str, ts: str
-    ) -> str:
+    def block_hash(prev_h: str, idx: int, vid: str, ballot: dict[str, Any], sig_hex: str, ts: str) -> str:
         comp = json.dumps(
             [prev_h, idx, vid, canon(ballot).decode("utf-8"), sig_hex, ts],
             separators=(",", ":"),
@@ -107,9 +142,7 @@ def _build_demo_election() -> tuple[
             "ballot_data": genesis_ballot,
             "voter_signature_hex": "",
             "timestamp": genesis_ts,
-            "block_hash": block_hash(
-                GENESIS_PREVIOUS_HASH, 0, "SYSTEM_GENESIS", genesis_ballot, "", genesis_ts
-            ),
+            "block_hash": block_hash(GENESIS_PREVIOUS_HASH, 0, "SYSTEM_GENESIS", genesis_ballot, "", genesis_ts),
         }
     ]
 
@@ -163,22 +196,38 @@ def _build_demo_election() -> tuple[
             c1_total = (c1_total * blk["ballot_data"][cand]["c1"]) % p
         candidate_shares[cand] = [pow(c1_total, x_i, p) for x_i in authority_secrets]
 
-    return blocks, voter_registry, candidates, candidate_shares, {"Alice": 2, "Bob": 1}
+    result = (blocks, voter_registry, candidates, candidate_shares, {"Alice": 2, "Bob": 1})
+    assert isinstance(result, tuple) and len(result) == 5, "result deve ser uma tupla com 5 elementos."
+    return result
 
 
 def run_interactive_audit(
     json_path: str = "artifacts/interactive_election_data.json",
     verbose: bool = False,
 ) -> int:
-    """Execute zero-trust audit against the latest interactive election dataset."""
+    """Executa a auditoria zero-trust sobre o conjunto de dados da última sessão interativa.
+
+    Args:
+        json_path (str, optional): Caminho do arquivo JSON exportado pela sessão interativa.
+            Precondition: ``isinstance(json_path, str) and len(json_path) > 0``.
+        verbose (bool, optional): Se deve exibir detalhes completos na saída.
+            Precondition: ``isinstance(verbose, bool)``.
+
+    Returns:
+        int: Código de saída (``0`` se aprovado, ``1`` caso contrário).
+            Postcondition: ``result in (0, 1)``.
+    """
+    assert isinstance(json_path, str) and len(json_path) > 0, "json_path deve ser uma string não vazia."
+    assert isinstance(verbose, bool), "verbose deve ser um booleano."
+
     if not os.path.exists(json_path) and os.path.exists("interactive_election_data.json"):
         json_path = "interactive_election_data.json"
 
-    print(f"[*] Running zero-trust audit against interactive election package '{json_path}'...")
+    print(f"[*] Executando auditoria zero-trust no pacote da eleição interativa '{json_path}'...")
     if not os.path.exists(json_path):
         print(
-            f"[!] Interactive election package '{json_path}' not found.\n"
-            "    Please run 'make run-interactive' and conclude voting first."
+            f"[!] Pacote de eleição interativa '{json_path}' não encontrado.\n"
+            "    Execute 'make run-interactive' e conclua a votação primeiro."
         )
         return 1
 
@@ -217,12 +266,25 @@ def run_interactive_audit(
     )
 
     print_audit_report(report, verbose=verbose)
-    return 0 if report.overall_passed else 1
+    result = 0 if report.overall_passed else 1
+    assert result in (0, 1), "result deve ser 0 ou 1."
+    return result
 
 
 def run_demo_audit(verbose: bool = False) -> int:
-    """Execute simulated audit flow for demonstration and testing."""
-    print("[*] Running simulated zero-trust audit flow against sample election data...")
+    """Executa o fluxo simulado de auditoria para demonstração e testes.
+
+    Args:
+        verbose (bool, optional): Se deve exibir detalhes completos na saída.
+            Precondition: ``isinstance(verbose, bool)``.
+
+    Returns:
+        int: Código de saída (``0`` se aprovado, ``1`` caso contrário).
+            Postcondition: ``result in (0, 1)``.
+    """
+    assert isinstance(verbose, bool), "verbose deve ser um booleano."
+
+    print("[*] Executando fluxo simulado de auditoria zero-trust com dados de exemplo...")
     blocks, voters, candidates, shares, announced = _build_demo_election()
 
     auditor = ElectionAuditor(
@@ -240,49 +302,51 @@ def run_demo_audit(verbose: bool = False) -> int:
     )
 
     print_audit_report(report, verbose=verbose)
-    return 0 if report.overall_passed else 1
+    result = 0 if report.overall_passed else 1
+    assert result in (0, 1), "result deve ser 0 ou 1."
+    return result
 
 
 def main() -> None:
-    """Parse arguments and execute zero-trust audit."""
+    """Analisa os argumentos da linha de comando e executa a auditoria zero-trust."""
     parser = argparse.ArgumentParser(
-        description="Zero-Trust Independent Auditor for Verifiable E-Voting System",
+        description="Auditor Independente Zero-Trust para o Sistema de Votação Eletrônica Verificável",
         formatter_class=argparse.ArgumentDefaultsHelpFormatter,
     )
     parser.add_argument(
         "--db-path",
         type=str,
         default=DEFAULT_DATABASE_PATH,
-        help="Path to SQLite election database",
+        help="Caminho para o banco de dados SQLite da eleição",
     )
     parser.add_argument(
         "--board-json",
         type=str,
         default=None,
-        help="Path to exported public bulletin board JSON dump",
+        help="Caminho para o dump JSON exportado do quadro de avisos público",
     )
     parser.add_argument(
         "--export-report",
         type=str,
         default=None,
-        help="Path to write JSON audit report",
+        help="Caminho para gravar o relatório de auditoria em JSON",
     )
     parser.add_argument(
         "--demo",
         action="store_true",
-        help="Run audit against demo simulation dataset",
+        help="Executa a auditoria contra o conjunto de dados de simulação",
     )
     parser.add_argument(
         "--audit-interactive",
         "--audit_interactive",
         dest="audit_interactive",
         action="store_true",
-        help="Run audit against recent interactive election session data (artifacts/interactive_election_data.json)",
+        help="Executa a auditoria contra os dados da sessão interativa recente (artifacts/interactive_election_data.json)",
     )
     parser.add_argument(
         "--verbose",
         action="store_true",
-        help="Print verbose cryptographic check outputs",
+        help="Imprime saídas detalhadas das verificações criptográficas",
     )
 
     args = parser.parse_args()
@@ -309,9 +373,7 @@ def main() -> None:
                     "block_hash": b.block_hash,
                     "voter_id": b.voter_id,
                     "ballot_data": (
-                        json.loads(b.ballot_payload_json)
-                        if hasattr(b, "ballot_payload_json")
-                        else b.ballot_data
+                        json.loads(b.ballot_payload_json) if hasattr(b, "ballot_payload_json") else b.ballot_data
                     ),
                     "voter_signature_hex": b.voter_signature_hex,
                     "timestamp": b.timestamp,
@@ -319,7 +381,7 @@ def main() -> None:
                 for b in db_blocks
             ]
     else:
-        print(f"[!] Neither DB '{args.db_path}' nor JSON file found. Run with --demo to test.")
+        print(f"[!] Nem o banco '{args.db_path}' nem o arquivo JSON foram encontrados. Execute com --demo para testar.")
         sys.exit(1)
 
     auditor = ElectionAuditor(
@@ -341,7 +403,7 @@ def main() -> None:
     if args.export_report:
         with open(args.export_report, "w", encoding="utf-8") as f:
             f.write(report.to_json())
-        print(f"[✓] Audit report saved to {args.export_report}")
+        print(f"[✓] Relatório de auditoria salvo em {args.export_report}")
 
     sys.exit(0 if report.overall_passed else 1)
 

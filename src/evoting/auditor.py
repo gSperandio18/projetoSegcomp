@@ -1,8 +1,8 @@
-"""Module 5: Independent Zero-Trust Audit Engine.
+"""Módulo 5: Motor de Auditoria Independente Zero-Trust.
 
-Full implementation of audit report schemas, execution orchestration, and CLI
-formatting alongside educational ZERO-TRUST verification stubs.
-Assigned to: Integrante 5 (Dev E)
+Implementação completa dos esquemas de relatório de auditoria, orquestração
+de execução e verificações criptográficas independentes sem chaves privadas.
+Atribuído a: Integrante 5 (Dev E)
 """
 
 import hashlib
@@ -21,7 +21,14 @@ from evoting.crypto.elgamal import EncryptedVote
 
 @dataclass
 class AuditCheckItem:
-    """Individual audit step result."""
+    """Resultado individual de uma etapa de auditoria.
+
+    Attributes:
+        name (str): Nome da verificação executada.
+        passed (bool): Indica se a verificação foi aprovada.
+        details (str): Detalhes descritivos do resultado.
+        error (str | None): Mensagem de erro opcional em caso de falha.
+    """
 
     name: str
     passed: bool
@@ -31,7 +38,14 @@ class AuditCheckItem:
 
 @dataclass
 class AuditReport:
-    """Complete election audit report containing all verification phases."""
+    """Relatório completo da auditoria eleitoral contendo todas as fases de verificação.
+
+    Attributes:
+        election_id (str): Identificador do pleito auditado.
+        overall_passed (bool): Resultado global da auditoria.
+        checks (list[AuditCheckItem]): Lista de verificações individuais realizadas.
+        recomputed_tallies (dict[str, int]): Totais recalculados por candidato.
+    """
 
     election_id: str
     overall_passed: bool = False
@@ -39,25 +53,74 @@ class AuditReport:
     recomputed_tallies: dict[str, int] = field(default_factory=dict)
 
     def add_check(self, name: str, passed: bool, details: str, error: str | None = None) -> None:
-        """Append an audit check outcome."""
+        """Adiciona um resultado de verificação ao relatório.
+
+        Args:
+            name (str): Nome da verificação.
+                Precondition: ``isinstance(name, str) and len(name) > 0``.
+            passed (bool): Indica se passou na verificação.
+                Precondition: ``isinstance(passed, bool)``.
+            details (str): Descrição detalhada do resultado.
+                Precondition: ``isinstance(details, str)``.
+            error (str | None, optional): Mensagem de erro associada.
+                Precondition: ``error is None or isinstance(error, str)``.
+        """
+        assert isinstance(name, str) and len(name) > 0, "name deve ser uma string não vazia."
+        assert isinstance(passed, bool), "passed deve ser um booleano."
+        assert isinstance(details, str), "details deve ser uma string."
+        assert error is None or isinstance(error, str), "error deve ser None ou string."
+
         self.checks.append(AuditCheckItem(name=name, passed=passed, details=details, error=error))
 
     def evaluate_overall(self) -> bool:
-        """Compute overall election validity (all individual checks must pass)."""
+        """Calcula a validade global da eleição (todas as verificações devem passar).
+
+        Returns:
+            bool: ``True`` se houver verificações e todas tiverem passado.
+                Postcondition: ``isinstance(result, bool)``.
+        """
         self.overall_passed = len(self.checks) > 0 and all(c.passed for c in self.checks)
+        assert isinstance(self.overall_passed, bool), "overall_passed deve ser um booleano."
         return self.overall_passed
 
     def to_dict(self) -> dict[str, Any]:
-        """Convert report to dictionary format."""
-        return asdict(self)
+        """Converte o relatório para formato de dicionário.
+
+        Returns:
+            dict[str, Any]: Dicionário serializado do relatório.
+                Postcondition: ``isinstance(result, dict) and "election_id" in result``.
+        """
+        result = asdict(self)
+        assert isinstance(result, dict) and "election_id" in result, (
+            "result deve ser um dicionário contendo election_id."
+        )
+        return result
 
     def to_json(self) -> str:
-        """Export report to formatted JSON string."""
-        return json.dumps(self.to_dict(), indent=2)
+        """Exporta o relatório para string JSON formatada.
+
+        Returns:
+            str: JSON formatado do relatório de auditoria.
+                Postcondition: ``isinstance(result, str) and len(result) > 0``.
+        """
+        result = json.dumps(self.to_dict(), indent=2)
+        assert isinstance(result, str) and len(result) > 0, "result deve ser uma string JSON não vazia."
+        return result
 
 
 class ElectionAuditor:
-    """Zero-trust independent auditor verifying public election records without private keys."""
+    """Auditor independente zero-trust que verifica registros públicos sem chaves privadas.
+
+    Args:
+        bulletin_blocks (list[dict[str, Any]]): Blocos do quadro de avisos em formato de dicionário.
+            Precondition: ``isinstance(bulletin_blocks, list)``.
+        voter_registry (dict[str, rsa.RSAPublicKey]): Mapa de ``voter_id`` para chave pública RSA.
+            Precondition: ``isinstance(voter_registry, dict)``.
+        p (int, optional): Módulo primo (padrão ``MODP_2048_P``).
+            Precondition: ``isinstance(p, int) and p >= 5``.
+        g (int, optional): Gerador do grupo (padrão ``MODP_2048_G``).
+            Precondition: ``isinstance(g, int) and 1 < g < p``.
+    """
 
     def __init__(
         self,
@@ -66,6 +129,11 @@ class ElectionAuditor:
         p: int = MODP_2048_P,
         g: int = MODP_2048_G,
     ) -> None:
+        assert isinstance(bulletin_blocks, list), "bulletin_blocks deve ser uma lista."
+        assert isinstance(voter_registry, dict), "voter_registry deve ser um dicionário."
+        assert isinstance(p, int) and p >= 5, "p deve ser um inteiro >= 5."
+        assert isinstance(g, int) and 1 < g < p, "g deve ser um inteiro no intervalo (1, p)."
+
         self.blocks = bulletin_blocks
         self.voter_registry = voter_registry
         self.p = p
@@ -73,16 +141,40 @@ class ElectionAuditor:
 
     @staticmethod
     def _canonicalize_json(payload: dict[str, Any]) -> bytes:
-        """Equivalent to evoting.crypto.rsa.canonizalize_payload, by DevA"""
-        return json.dumps(
+        """Equivalente a ``evoting.crypto.rsa.canonicalize_payload`` (DevA).
+
+        Args:
+            payload (dict[str, Any]): Dicionário a ser canonicalizado.
+                Precondition: ``isinstance(payload, dict)``.
+
+        Returns:
+            bytes: Bytes UTF-8 canônicos com chaves ordenadas.
+                Postcondition: ``isinstance(result, bytes) and len(result) > 0``.
+        """
+        assert isinstance(payload, dict), "payload deve ser um dicionário."
+
+        result = json.dumps(
             payload,  # ballot_data
             sort_keys=True,
             separators=(",", ":"),
         ).encode("utf-8")
 
+        assert isinstance(result, bytes) and len(result) > 0, "result deve ser bytes não vazios."
+        return result
+
     @classmethod
     def _recompute_block_hash(cls, block: dict[str, Any]) -> str:
-        """Equivalent to evoting.storage.bulletin_board.compute_block_hash, by DevD"""
+        """Equivalente a ``evoting.bulletin_board.compute_block_hash`` (DevD).
+
+        Args:
+            block (dict[str, Any]): Dicionário representando um bloco do quadro de avisos.
+                Precondition: ``isinstance(block, dict)``.
+
+        Returns:
+            str: Hash SHA-256 recalculado em hexadecimal.
+                Postcondition: ``isinstance(result, str) and len(result) == 64``.
+        """
+        assert isinstance(block, dict), "block deve ser um dicionário."
 
         canonical_ballot_bytes = cls._canonicalize_json(block["ballot_data"])
         canonical_ballot_str = canonical_ballot_bytes.decode("utf-8")
@@ -98,7 +190,10 @@ class ElectionAuditor:
             ],
             separators=(",", ":"),
         ).encode("utf-8")
-        return hashlib.sha256(composite_payload).hexdigest()
+        result = hashlib.sha256(composite_payload).hexdigest()
+
+        assert isinstance(result, str) and len(result) == 64, "result deve ser um hash SHA-256 de 64 caracteres."
+        return result
 
     @staticmethod
     def _recover_tally_fallback(
@@ -108,7 +203,33 @@ class ElectionAuditor:
         g: int,
         max_votes: int,
     ) -> int:
-        """Equivalent to evoting.crypto.dkg.combine_decryption_shares_and_recover, by DevC"""
+        """Equivalente a ``evoting.crypto.dkg.combine_decryption_shares_and_recover`` (DevC).
+
+        Args:
+            tally_cipher (EncryptedVote): Texto cifrado agregado da apuração.
+                Precondition: ``isinstance(tally_cipher, EncryptedVote)``.
+            shares (list[int]): Lista de parcelas de decifragem parcial.
+                Precondition: ``isinstance(shares, list) and len(shares) > 0``.
+            p (int): Módulo primo ``p``.
+                Precondition: ``isinstance(p, int) and p > 1``.
+            g (int): Gerador ``g``.
+                Precondition: ``isinstance(g, int) and 1 < g < p``.
+            max_votes (int): Limite máximo de votos para busca do logaritmo discreto.
+                Precondition: ``isinstance(max_votes, int) and max_votes >= 0``.
+
+        Returns:
+            int: Quantidade de votos recuperada.
+                Postcondition: ``isinstance(result, int) and 0 <= result <= max_votes``.
+
+        Raises:
+            ValueError: Se o logaritmo discreto não for encontrado em ``[0, max_votes]``.
+        """
+        assert isinstance(tally_cipher, EncryptedVote), "tally_cipher deve ser um EncryptedVote."
+        assert isinstance(shares, list) and len(shares) > 0, "shares deve ser uma lista não vazia."
+        assert isinstance(p, int) and p > 1, "p deve ser um inteiro maior que 1."
+        assert isinstance(g, int) and 1 < g < p, "g deve ser um inteiro no intervalo (1, p)."
+        assert isinstance(max_votes, int) and max_votes >= 0, "max_votes deve ser um inteiro não negativo."
+
         combined_share = 1
         for share in shares:
             combined_share = (combined_share * int(share)) % p
@@ -119,84 +240,92 @@ class ElectionAuditor:
         current_power = 1
         for v in range(max_votes + 1):
             if current_power == encoded_tally:
+                assert isinstance(v, int) and 0 <= v <= max_votes, "v deve estar no intervalo [0, max_votes]."
                 return v
             current_power = (current_power * g) % p
 
-        raise ValueError(f"Discrete log not found in [0, {max_votes}].")
+        raise ValueError(f"Logaritmo discreto não encontrado em [0, {max_votes}].")
 
     def audit_hash_chain_integrity(self) -> AuditCheckItem:
-        """Verify that the bulletin board hash chain is unbroken and unmodified."""
+        """Verifica se a cadeia de hashes do quadro de avisos está íntegra e inalterada.
+
+        Returns:
+            AuditCheckItem: Resultado da verificação da cadeia de hashes.
+                Postcondition: ``isinstance(result, AuditCheckItem)``.
+        """
         if not self.blocks:
             return AuditCheckItem(
-                name="Hash Chain Integrity",
+                name="Integridade da Cadeia de Hashes",
                 passed=False,
-                details="Bulletin board is empty or does not exist",
+                details="O quadro de avisos está vazio ou não existe",
             )
 
         try:
             for expected_index, block in enumerate(self.blocks):
                 if block["index"] != expected_index:
                     return AuditCheckItem(
-                        name="Hash Chain Integrity",
+                        name="Integridade da Cadeia de Hashes",
                         passed=False,
                         details=(
-                            f"Block index {block['index']} does not match "
-                            f"expected position {expected_index}"
+                            f"O índice do bloco {block['index']} não corresponde à posição esperada {expected_index}"
                         ),
                     )
 
                 if expected_index == 0:
                     if block["previous_hash"] != GENESIS_PREVIOUS_HASH:
                         return AuditCheckItem(
-                            name="Hash Chain Integrity",
+                            name="Integridade da Cadeia de Hashes",
                             passed=False,
-                            details="Genesis block previous_hash does "
-                            "not match GENESIS_PREVIOUS_HASH.",
+                            details="O previous_hash do bloco Gênesis não corresponde a GENESIS_PREVIOUS_HASH.",
                         )
 
                 else:
                     previous_block = self.blocks[expected_index - 1]
                     if block["previous_hash"] != previous_block["block_hash"]:
                         return AuditCheckItem(
-                            name="Hash Chain Integrity",
+                            name="Integridade da Cadeia de Hashes",
                             passed=False,
                             details=(
-                                f"Block {expected_index} previous_hash does not match "
-                                f"block {expected_index - 1} block_hash."
+                                f"O previous_hash do bloco {expected_index} não corresponde ao "
+                                f"block_hash do bloco {expected_index - 1}."
                             ),
                         )
 
                 recomputed_hash = self._recompute_block_hash(block)
                 if block["block_hash"] != recomputed_hash:
                     return AuditCheckItem(
-                        name="Hash Chain Integrity",
+                        name="Integridade da Cadeia de Hashes",
                         passed=False,
-                        details=(
-                            f"Block {block['index']} hash does not match recomputed SHA-256 digest."
-                        ),
+                        details=(f"Block {block['index']} hash does not match recomputed SHA-256 digest."),
                     )
         except KeyError as e:
             return AuditCheckItem(
-                name="Hash Chain Integrity",
+                name="Integridade da Cadeia de Hashes",
                 passed=False,
-                details="Malformed block missing required field",
-                error=f"Missing key: {e}",
+                details="Bloco malformado sem campo obrigatório",
+                error=f"Chave ausente: {e}",
             )
 
-        return AuditCheckItem(
-            name="Hash Chain Integrity",
+        result = AuditCheckItem(
+            name="Integridade da Cadeia de Hashes",
             passed=True,
-            details=f"Chain integrity verified across {len(self.blocks)} block(s)",
+            details=f"Integridade da cadeia verificada em {len(self.blocks)} bloco(s)",
         )
+        assert isinstance(result, AuditCheckItem), "result deve ser um AuditCheckItem."
+        return result
 
     def audit_voter_signatures_and_unicity(self) -> AuditCheckItem:
-        """Verify that every cast ballot has a valid RSA signature and no voter cast twice."""
+        """Verifica se cada cédula depositada possui assinatura RSA válida e sem voto duplo.
 
+        Returns:
+            AuditCheckItem: Resultado da verificação de assinaturas e unicidade.
+                Postcondition: ``isinstance(result, AuditCheckItem)``.
+        """
         if not self.voter_registry:
             return AuditCheckItem(
-                name="Voter Signatures & Unicity",
+                name="Assinaturas de Eleitores e Unicidade",
                 passed=False,
-                details="Voter registry is empty or does not exist.",
+                details="O registro de eleitores está vazio ou não existe.",
             )
 
         seen_voters: set[str] = set()
@@ -206,27 +335,24 @@ class ElectionAuditor:
             for block in self.blocks:
                 voter_id = block["voter_id"]
 
-                # bloco Genesis
+                # bloco Gênesis
                 if block.get("index") == 0 or voter_id == "SYSTEM_GENESIS":
                     continue
 
-                # Each ballot's voter_id must exist in voter_registry.
+                # Cada voter_id da cédula deve existir em voter_registry.
                 if voter_id not in self.voter_registry:
                     return AuditCheckItem(
-                        name="Voter Signatures & Unicity",
+                        name="Assinaturas de Eleitores e Unicidade",
                         passed=False,
                         details=(f"Voter '{voter_id}' in block {block['index']} is not registered"),
                     )
 
-                # No voter_id may appear more than once across non-genesis blocks
+                # Nenhum voter_id pode aparecer mais de uma vez fora do bloco Gênesis
                 if voter_id in seen_voters:
                     return AuditCheckItem(
-                        name="Voter Signatures & Unicity",
+                        name="Assinaturas de Eleitores e Unicidade",
                         passed=False,
-                        details=(
-                            f"Double voting detected for voter '{voter_id}' in "
-                            f"block {block['index']}"
-                        ),
+                        details=(f"Double voting detected for voter '{voter_id}' in block {block['index']}"),
                     )
 
                 voters_signature_hex = block["voter_signature_hex"]
@@ -235,16 +361,15 @@ class ElectionAuditor:
                     sig_hex_to_bytes = bytes.fromhex(voters_signature_hex)
                 except ValueError as e:
                     return AuditCheckItem(
-                        name="Voter Signatures & Unicity",
+                        name="Assinaturas de Eleitores e Unicidade",
                         passed=False,
                         details=(
-                            f"Invalid signature hex in block "
-                            f"{block['index']} for voter '{voter_id}'"
+                            f"Hexadecimal de assinatura inválido no bloco {block['index']} para o eleitor '{voter_id}'"
                         ),
-                        error=f"Value error: {str(e)}",
+                        error=f"Erro de valor: {str(e)}",
                     )
 
-                # The RSA-PSS signature must verify over the canonical ballot dictionary
+                # A assinatura RSA-PSS deve ser válida sobre o dicionário canônico da cédula
                 canonical_ballot = self._canonicalize_json(block["ballot_data"])
                 public_key = self.voter_registry[voter_id]
 
@@ -260,12 +385,9 @@ class ElectionAuditor:
                     )
                 except InvalidSignature:
                     return AuditCheckItem(
-                        name="Voter Signatures & Unicity",
+                        name="Assinaturas de Eleitores e Unicidade",
                         passed=False,
-                        details=(
-                            f"Invalid RSA signature in block "
-                            f"{block['index']} for voter '{voter_id}'"
-                        ),
+                        details=(f"Invalid RSA signature in block {block['index']} for voter '{voter_id}'"),
                     )
 
                 seen_voters.add(voter_id)
@@ -273,36 +395,49 @@ class ElectionAuditor:
 
         except KeyError as e:
             return AuditCheckItem(
-                name="Voter Signatures & Unicity",
+                name="Assinaturas de Eleitores e Unicidade",
                 passed=False,
-                details=("Malformed block missing required field"),
-                error=f"Missing key: {e}",
+                details="Bloco malformado sem campo obrigatório",
+                error=f"Chave ausente: {e}",
             )
 
-        return AuditCheckItem(
-            name="Voter Signatures & Unicity",
+        result = AuditCheckItem(
+            name="Assinaturas de Eleitores e Unicidade",
             passed=True,
             details=(
-                f"Verified {verified_ballots} ballot signature(s) and unicity "
-                f"across {len(seen_voters)} voter(s)."
+                f"Verificadas {verified_ballots} assinatura(s) de cédula e unicidade "
+                f"entre {len(seen_voters)} eleitor(es)."
             ),
         )
+        assert isinstance(result, AuditCheckItem), "result deve ser um AuditCheckItem."
+        return result
 
     def audit_homomorphic_tally_aggregation(
         self,
         candidates: list[str],
     ) -> dict[str, EncryptedVote]:
-        """Recompute homomorphic product C1_total and C2_total for all candidates."""
+        """Recalcula o produto homomórfico ``C1_total`` e ``C2_total`` para todos os candidatos.
+
+        Args:
+            candidates (list[str]): Lista de nomes dos candidatos.
+                Precondition: ``isinstance(candidates, list)``.
+
+        Returns:
+            dict[str, EncryptedVote]: Mapeamento de candidato para o texto cifrado agregado.
+                Postcondition: ``isinstance(result, dict)``.
+        """
+        assert isinstance(candidates, list), "candidates deve ser uma lista."
+
         if not candidates:
             return {}
 
-        # Initialize `prod_c1 = {c: 1 for c in candidates}` and `prod_c2 = {c: 1 ...}`
+        # Inicializa prod_c1 e prod_c2 para cada candidato
         prod_c1: dict[str, int] = {candidate: 1 for candidate in candidates}
         prod_c2: dict[str, int] = {candidate: 1 for candidate in candidates}
 
-        # For each non-genesis block, multiply candidate ciphertexts modulo p
+        # Para cada bloco não-Gênesis, multiplica os textos cifrados módulo p
         for block in self.blocks:
-            # pular o bloco de genesis
+            # pular o bloco de gênesis
             if block.get("index") == 0 or block.get("voter_id") == "SYSTEM_GENESIS":
                 continue
 
@@ -319,11 +454,9 @@ class ElectionAuditor:
                 prod_c1[candidate] = (prod_c1[candidate] * c1) % self.p
                 prod_c2[candidate] = (prod_c2[candidate] * c2) % self.p
 
-        # Return Dict mapping candidate to EncryptedVote
-        return {
-            candidate: EncryptedVote(c1=prod_c1[candidate], c2=prod_c2[candidate])
-            for candidate in candidates
-        }
+        result = {candidate: EncryptedVote(c1=prod_c1[candidate], c2=prod_c2[candidate]) for candidate in candidates}
+        assert isinstance(result, dict), "result deve ser um dicionário."
+        return result
 
     def audit_decryption_shares_and_results(
         self,
@@ -331,43 +464,56 @@ class ElectionAuditor:
         candidate_shares: dict[str, list[int]],
         announced_results: dict[str, int],
     ) -> AuditCheckItem:
-        """Verify that combining authority decryption shares reproduces the announced results."""
+        """Verifica se a combinação das parcelas de decifragem reproduz os resultados anunciados.
+
+        Args:
+            tally_ciphers (dict[str, EncryptedVote]): Textos cifrados agregados por candidato.
+                Precondition: ``isinstance(tally_ciphers, dict)``.
+            candidate_shares (dict[str, list[int]]): Parcelas de decifragem por candidato.
+                Precondition: ``isinstance(candidate_shares, dict)``.
+            announced_results (dict[str, int]): Resultados anunciados por candidato.
+                Precondition: ``isinstance(announced_results, dict)``.
+
+        Returns:
+            AuditCheckItem: Resultado da verificação da apuração homomórfica e decifragem.
+                Postcondition: ``isinstance(result, AuditCheckItem)``.
+        """
+        assert isinstance(tally_ciphers, dict), "tally_ciphers deve ser um dicionário."
+        assert isinstance(candidate_shares, dict), "candidate_shares deve ser um dicionário."
+        assert isinstance(announced_results, dict), "announced_results deve ser um dicionário."
 
         if not tally_ciphers:
             return AuditCheckItem(
-                name="Homomorphic Tally & Decryption",
+                name="Apuração Homomórfica e Decifragem",
                 passed=False,
-                details=("No aggregated tally ciphertexts provided for verification"),
+                details="Nenhum texto cifrado agregado fornecido para verificação",
             )
 
         # Checando que o máximo de votos = 1 por eleitor
         max_votes = sum(
-            1
-            for block in self.blocks
-            if not (block.get("index") == 0 or block.get("voter_id") == "SYSTEM_GENESIS")
+            1 for block in self.blocks if not (block.get("index") == 0 or block.get("voter_id") == "SYSTEM_GENESIS")
         )
 
         try:
             for candidate, total_cipher in tally_ciphers.items():
                 if candidate not in candidate_shares or candidate not in announced_results:
                     return AuditCheckItem(
-                        name="Homomorphic Tally & Decryption",
+                        name="Apuração Homomórfica e Decifragem",
                         passed=False,
                         details=(
-                            "Missing decryption shares or announced result "
-                            f"for candidate '{candidate}'"
+                            f"Parcelas de decifragem ou resultado anunciado ausentes para o candidato '{candidate}'"
                         ),
                     )
 
                 shares = candidate_shares[candidate]
                 if not shares:
                     return AuditCheckItem(
-                        name="Homomorphic Tally & Decryption",
+                        name="Apuração Homomórfica e Decifragem",
                         passed=False,
-                        details=(f"Empty decryption share list for candidate '{candidate}'"),
+                        details=f"Lista de parcelas de decifragem vazia para o candidato '{candidate}'",
                     )
 
-                # For each candidate, combine shares using `combine_decryption_shares_and_recover`
+                # Para cada candidato, combina as parcelas usando combine_decryption_shares_and_recover
                 try:
                     recovered_votes = combine_decryption_shares_and_recover(
                         total_cipher, shares, self.p, self.g, max_votes
@@ -382,10 +528,10 @@ class ElectionAuditor:
                         max_votes=max_votes,
                     )
 
-                # Compare recovered total against `announced_results[cand]`.
+                # Compara o total recuperado com announced_results[candidate]
                 if recovered_votes != announced_results[candidate]:
                     return AuditCheckItem(
-                        name="Homomorphic Tally & Decryption",
+                        name="Apuração Homomórfica e Decifragem",
                         passed=False,
                         details=(
                             f"Tally mismatch for '{candidate}': auditor recovered "
@@ -396,20 +542,22 @@ class ElectionAuditor:
 
         except (KeyError, ValueError) as e:
             return AuditCheckItem(
-                name="Homomorphic Tally & Decryption",
+                name="Apuração Homomórfica e Decifragem",
                 passed=False,
-                details=("Decryption share verification or discrete log recovery failed."),
+                details="Falha na verificação das parcelas de decifragem ou recuperação do logaritmo discreto.",
                 error=f"{str(e)}",
             )
 
-        return AuditCheckItem(
-            name="Homomorphic Tally & Decryption",
+        result = AuditCheckItem(
+            name="Apuração Homomórfica e Decifragem",
             passed=True,
             details=(
-                f"Recomputed homomorphic tallies and decryption shares match announced results "
-                f"for all {len(tally_ciphers)} candidate(s)."
+                f"Apurações homomórficas recalculadas e parcelas de decifragem conferem com os "
+                f"resultados anunciados para todos os {len(tally_ciphers)} candidato(s)."
             ),
         )
+        assert isinstance(result, AuditCheckItem), "result deve ser um AuditCheckItem."
+        return result
 
     def run_full_audit(
         self,
@@ -418,37 +566,56 @@ class ElectionAuditor:
         announced_results: dict[str, int],
         election_id: str = "election_2026",
     ) -> AuditReport:
-        """Execute the complete zero-trust independent audit suite."""
+        """Executa a suíte completa de auditoria independente zero-trust.
+
+        Args:
+            candidates (list[str]): Lista de nomes dos candidatos.
+                Precondition: ``isinstance(candidates, list)``.
+            candidate_shares (dict[str, list[int]]): Parcelas de decifragem por candidato.
+                Precondition: ``isinstance(candidate_shares, dict)``.
+            announced_results (dict[str, int]): Resultados anunciados por candidato.
+                Precondition: ``isinstance(announced_results, dict)``.
+            election_id (str, optional): Identificador da eleição (padrão ``"election_2026"``).
+                Precondition: ``isinstance(election_id, str) and len(election_id) > 0``.
+
+        Returns:
+            AuditReport: Relatório completo da auditoria executada.
+                Postcondition: ``isinstance(result, AuditReport) and result.election_id == election_id``.
+        """
+        assert isinstance(candidates, list), "candidates deve ser uma lista."
+        assert isinstance(candidate_shares, dict), "candidate_shares deve ser um dicionário."
+        assert isinstance(announced_results, dict), "announced_results deve ser um dicionário."
+        assert isinstance(election_id, str) and len(election_id) > 0, "election_id deve ser uma string não vazia."
+
         report = AuditReport(election_id=election_id)
 
         try:
             c1 = self.audit_hash_chain_integrity()
             report.checks.append(c1)
         except NotImplementedError as e:
-            report.add_check("Hash Chain Integrity", False, "Stub not implemented", str(e))
+            report.add_check("Integridade da Cadeia de Hashes", False, "Stub não implementado", str(e))
 
         try:
             c2 = self.audit_voter_signatures_and_unicity()
             report.checks.append(c2)
         except NotImplementedError as e:
-            report.add_check("Voter Signatures & Unicity", False, "Stub not implemented", str(e))
+            report.add_check("Assinaturas de Eleitores e Unicidade", False, "Stub não implementado", str(e))
 
         try:
             tally_ciphers = self.audit_homomorphic_tally_aggregation(candidates)
-            c3 = self.audit_decryption_shares_and_results(
-                tally_ciphers, candidate_shares, announced_results
-            )
+            c3 = self.audit_decryption_shares_and_results(tally_ciphers, candidate_shares, announced_results)
             report.checks.append(c3)
 
             if c3.passed:
                 report.recomputed_tallies = dict(announced_results)
 
         except NotImplementedError as e:
-            report.add_check(
-                "Homomorphic Tally & Decryption", False, "Stub not implemented", str(e)
-            )
+            report.add_check("Apuração Homomórfica e Decifragem", False, "Stub não implementado", str(e))
 
         report.evaluate_overall()
+        assert isinstance(report, AuditReport) and report.election_id == election_id, (
+            "report deve corresponder ao election_id informado."
+        )
         return report
 
 

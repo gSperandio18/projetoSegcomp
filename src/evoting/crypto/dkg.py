@@ -1,7 +1,7 @@
-"""Module 3: Distributed Key Generation (DKG) & Threshold Decryption.
+"""Módulo 3: Geração Distribuída de Chaves (DKG) e Decifragem por Limiar.
 
-Specifications for Multi-Authority Joint Public Key Synthesis, Decryption
-Share Computation, and Homomorphic Tally Discrete Log Recovery.
+Especificações para Síntese da Chave Pública Conjunta Multi-Autoridade,
+Cálculo de Parcelas de Decifragem e Recuperação do Total de Votos via Logaritmo Discreto.
 """
 
 import secrets
@@ -14,76 +14,58 @@ def generate_authority_keypair(
     p: int = MODP_2048_P,
     g: int = MODP_2048_G,
 ) -> tuple[int, int]:
-    """Generate a private key share x_i and public key share h_i for an election authority.
+    """Gera uma parcela de chave privada ``x_i`` e pública ``h_i`` para uma autoridade eleitoral.
 
-    Parameters
-    ----------
-    p : int, optional
-        Prime modulus, by default MODP_2048_P.
-    g : int, optional
-        Generator, by default MODP_2048_G.
+    A chave privada ``x_i`` é amostrada aleatoriamente em ``[2, p - 2]`` e a
+    parcela pública é calculada como ``h_i = g^(x_i) mod p``.
 
-    Returns
-    -------
-    Tuple[int, int]
-        (private_key_x, public_key_h) where:
-            x_i in [2, p - 2]
-            h_i = g^(x_i) mod p
+    Args:
+        p (int, optional): Módulo primo (padrão ``MODP_2048_P``).
+            Precondition: ``isinstance(p, int) and p >= 5``.
+        g (int, optional): Gerador do grupo (padrão ``MODP_2048_G``).
+            Precondition: ``isinstance(g, int) and 1 < g < p``.
 
-    Notes
-    -----
-    Mathematical Invariants:
-    - Discrete logarithm problem: Given h_i and g, it is computationally infeasible
-      to find x_i in polynomial time for 2048-bit MODP primes.
-
-    Security Pitfalls:
-    - Authority private key x_i must NEVER leave the authority's memory/secure enclave.
-    - Weak randomness in x_i enables recovery of the entire election private key.
+    Returns:
+        tuple[int, int]: Tupla ``(private_key_x, public_key_h)`` com ``x_i`` em ``[2, p - 2]``
+            e ``h_i = g^(x_i) mod p``.
+            Postcondition: ``isinstance(result, tuple) and len(result) == 2 and 2 <= result[0] <= p - 2``.
     """
+    assert isinstance(p, int) and p >= 5, "p deve ser um inteiro >= 5."
+    assert isinstance(g, int) and 1 < g < p, "g deve ser um inteiro no intervalo (1, p)."
 
     x_i = secrets.randbelow(p - 3) + 2
     h_i = pow(g, x_i, p)
+    result = (x_i, h_i)
 
-    return (x_i, h_i)
+    assert isinstance(result, tuple) and len(result) == 2 and 2 <= result[0] <= p - 2, (
+        "result deve conter (x_i, h_i) com x_i válido."
+    )
+    return result
 
 
 def compute_joint_public_key(
     public_shares: list[int],
     p: int = MODP_2048_P,
 ) -> int:
-    """Synthesize the joint election public key h from individual authority public shares.
+    """Sintetiza a chave pública conjunta ``h`` da eleição a partir das parcelas das autoridades.
 
-    Parameters
-    ----------
-    public_shares : List[int]
-        List of public key shares [h_1, h_2, ..., h_K] from all authorities.
-    p : int, optional
-        Prime modulus, by default MODP_2048_P.
+    Calcula o produto modular ``h = prod(h_i) mod p``, equivalente a ``g^(sum(x_i)) mod p``.
 
-    Returns
-    -------
-    int
-        The joint public key h = prod(h_i) mod p.
+    Args:
+        public_shares (list[int]): Lista de parcelas públicas ``[h_1, h_2, ..., h_K]``.
+            Precondition: ``isinstance(public_shares, list)``.
+        p (int, optional): Módulo primo (padrão ``MODP_2048_P``).
+            Precondition: ``isinstance(p, int) and p > 1``.
 
-    Raises
-    ------
-    ValueError
-        If fewer than MIN_AUTHORITIES (3) shares are provided.
+    Returns:
+        int: A chave pública conjunta ``h = prod(h_i) mod p``.
+            Postcondition: ``isinstance(result, int) and 0 <= result < p``.
 
-    Notes
-    -----
-    Mathematical Invariants:
-        h = prod(h_i) mod p
-          = prod(g^(x_i)) mod p
-          = g^(sum(x_i)) mod p
-    The corresponding joint private key is X = sum(x_i), which is NEVER computed or
-    held by any single entity.
-
-    Security Pitfalls:
-    - Rogue-key attack: Ensure all public shares are valid members of the group
-      (1 < h_i < p - 1) and that no authority can manipulate their share after seeing others.
-    - Missing threshold check: An election must require at least N >= 3 authorities.
+    Raises:
+        ValueError: Se forem fornecidas menos que ``MIN_AUTHORITIES`` (3) parcelas.
     """
+    assert isinstance(public_shares, list), "public_shares deve ser uma lista."
+    assert isinstance(p, int) and p > 1, "p deve ser um inteiro maior que 1."
 
     # guardrail: número mínimo de autoridades
     if len(public_shares) < MIN_AUTHORITIES:
@@ -94,6 +76,7 @@ def compute_joint_public_key(
     for key_share in public_shares:
         h = (h * key_share) % p
 
+    assert isinstance(h, int) and 0 <= h < p, "h deve estar no intervalo [0, p - 1]."
     return h
 
 
@@ -102,35 +85,30 @@ def compute_partial_decryption_share(
     private_key_x: int,
     p: int = MODP_2048_P,
 ) -> int:
-    """Compute an authority's partial decryption share D_i for an aggregated tally ciphertext.
+    """Calcula a parcela de decifragem parcial ``D_i`` de uma autoridade para o texto cifrado agregado.
 
-    Parameters
-    ----------
-    tally_cipher : EncryptedVote
-        The homomorphically multiplied tally ciphertext (C1_total, C2_total).
-    private_key_x : int
-        The individual authority's private key share x_i.
-    p : int, optional
-        Prime modulus, by default MODP_2048_P.
+    Computa ``D_i = (C1_total)^(x_i) mod p`` apenas para o resultado agregado final.
 
-    Returns
-    -------
-    int
-        The partial decryption share D_i = (C1_total)^(x_i) mod p.
+    Args:
+        tally_cipher (EncryptedVote): Texto cifrado agregado homomorficamente ``(C1_total, C2_total)``.
+            Precondition: ``isinstance(tally_cipher, EncryptedVote)``.
+        private_key_x (int): Parcela da chave privada ``x_i`` da autoridade individual.
+            Precondition: ``isinstance(private_key_x, int) and private_key_x > 0``.
+        p (int, optional): Módulo primo (padrão ``MODP_2048_P``).
+            Precondition: ``isinstance(p, int) and p > 1``.
 
-    Notes
-    -----
-    Mathematical Invariants:
-        D_i = (C1_total)^(x_i) mod p = (g^R)^(x_i) mod p = g^(R * x_i) mod p.
-
-    Security Pitfalls:
-    - Authorities should only compute decryption shares for the FINAL aggregated tally,
-      NEVER for individual ballots. Computing D_i on individual ballots allows voter coercion
-      and destroys ballot secrecy.
+    Returns:
+        int: A parcela de decifragem parcial ``D_i = (C1_total)^(x_i) mod p``.
+            Postcondition: ``isinstance(result, int) and 0 <= result < p``.
     """
+    assert isinstance(tally_cipher, EncryptedVote), "tally_cipher deve ser um EncryptedVote."
+    assert isinstance(private_key_x, int) and private_key_x > 0, "private_key_x deve ser um inteiro positivo."
+    assert isinstance(p, int) and p > 1, "p deve ser um inteiro maior que 1."
 
     # raiz primitiva elevada a (bliding factor R + chave privada de autoridade)
     d_i = pow(tally_cipher.c1, private_key_x, p)
+
+    assert isinstance(d_i, int) and 0 <= d_i < p, "d_i deve estar no intervalo [0, p - 1]."
     return d_i
 
 
@@ -141,49 +119,38 @@ def combine_decryption_shares_and_recover(
     g: int = MODP_2048_G,
     max_expected_votes: int = MAX_DISCRETE_LOG_BOUND,
 ) -> int:
-    """Combine partial decryption shares, cancel blinding, and recover total votes via discrete log.
+    """Combina parcelas de decifragem parcial, cancela o cegamento e recupera o total de votos.
 
-    Parameters
-    ----------
-    tally_cipher : EncryptedVote
-        The aggregated tally ciphertext (C1_total, C2_total).
-    shares : List[int]
-        The set of partial decryption shares [D_1, D_2, ..., D_K] from ALL authorities.
-    p : int, optional
-        Prime modulus, by default MODP_2048_P.
-    g : int, optional
-        Generator, by default MODP_2048_G.
-    max_expected_votes : int, optional
-        Search upper bound for the discrete logarithm M, by default MAX_DISCRETE_LOG_BOUND.
+    Multiplica as parcelas ``D_i``, calcula o inverso modular para obter ``g^M mod p``
+    e executa busca limitada do logaritmo discreto ``M`` em ``[0, max_expected_votes]``.
 
-    Returns
-    -------
-    int
-        The total decrypted vote count M.
+    Args:
+        tally_cipher (EncryptedVote): Texto cifrado agregado da apuração ``(C1_total, C2_total)``.
+            Precondition: ``isinstance(tally_cipher, EncryptedVote)``.
+        shares (list[int]): Conjunto de parcelas parciais ``[D_1, D_2, ..., D_K]`` de todas as autoridades.
+            Precondition: ``isinstance(shares, list)``.
+        p (int, optional): Módulo primo (padrão ``MODP_2048_P``).
+            Precondition: ``isinstance(p, int) and p > 1``.
+        g (int, optional): Gerador do grupo (padrão ``MODP_2048_G``).
+            Precondition: ``isinstance(g, int) and 1 < g < p``.
+        max_expected_votes (int, optional): Limite superior de busca para ``M`` (padrão ``MAX_DISCRETE_LOG_BOUND``).
+            Precondition: ``isinstance(max_expected_votes, int) and max_expected_votes >= 0``.
 
-    Raises
-    ------
-    ValueError
-        If fewer than MIN_AUTHORITIES shares are provided, or if the discrete logarithm
-        cannot be found within the bounded range (indicating missing or tampered shares).
+    Returns:
+        int: Contagem total de votos decifrada ``M``.
+            Postcondition: ``isinstance(result, int) and 0 <= result <= max_expected_votes``.
 
-    Notes
-    -----
-    Mathematical Invariants:
-    1. Total blinding factor cancellation:
-       D_total = prod(D_i) mod p = prod((C1)^(x_i)) mod p = (C1)^(sum(x_i)) mod p = h^R mod p.
-    2. Modular inversion:
-       inv_D = (D_total)^(-1) mod p.
-    3. Plaintext extraction:
-       W = (C2_total * inv_D) mod p = (g^M * h^R * (h^R)^(-1)) mod p = g^M mod p.
-    4. Discrete logarithm recovery:
-       Search for M in [0, max_expected_votes] such that pow(g, M, p) == W.
-
-    Security Pitfalls:
-    - Missing authority: If any authority share is absent or forged, W != g^M.
-      The bounded discrete logarithm will fail to match any M in range, raising ValueError.
-    - Infinite loops: Always enforce `max_expected_votes` limit on brute-force / baby-step search.
+    Raises:
+        ValueError: Se houver menos de ``MIN_AUTHORITIES`` parcelas ou se o logaritmo
+            discreto não for encontrado dentro do intervalo limitado.
     """
+    assert isinstance(tally_cipher, EncryptedVote), "tally_cipher deve ser um EncryptedVote."
+    assert isinstance(shares, list), "shares deve ser uma lista."
+    assert isinstance(p, int) and p > 1, "p deve ser um inteiro maior que 1."
+    assert isinstance(g, int) and 1 < g < p, "g deve ser um inteiro no intervalo (1, p)."
+    assert isinstance(max_expected_votes, int) and max_expected_votes >= 0, (
+        "max_expected_votes deve ser um inteiro não negativo."
+    )
 
     # guardrail: número mínimo de autoridades
     if len(shares) < MIN_AUTHORITIES:
@@ -199,6 +166,9 @@ def combine_decryption_shares_and_recover(
     current_val = 1
     for m in range(max_expected_votes + 1):
         if current_val == target_gm:
+            assert isinstance(m, int) and 0 <= m <= max_expected_votes, (
+                "m deve estar no intervalo [0, max_expected_votes]."
+            )
             return m
 
         current_val = (current_val * g) % p

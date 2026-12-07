@@ -1,11 +1,11 @@
-"""System-wide Cryptographic Parameters and Configuration.
+"""Parâmetros Criptográficos e Configuração Global do Sistema.
 
-Adheres strictly to RFC 3526 - 2048-bit MODP Group 14.
-Provides standardized constants for Modular Arithmetic, Exponential ElGamal,
-and Distributed Key Generation (DKG).
+Segue estritamente a RFC 3526 - Grupo MODP 14 de 2048 bits.
+Fornece constantes padronizadas para Aritmética Modular, ElGamal Exponencial
+e Geração Distribuída de Chaves (DKG).
 """
 
-# RFC 3526 Section 3: 2048-bit MODP Group 14 Prime (p)
+# RFC 3526 Seção 3: Primo (p) do Grupo MODP 14 de 2048 bits
 # p = 2^2048 - 2^1984 - 1 + 2^64 * { [2^1918 pi] + 1244760 }
 MODP_2048_P_HEX: str = (
     "FFFFFFFFFFFFFFFFC90FDAA22168C234C4C6628B80DC1CD1"
@@ -23,13 +23,13 @@ MODP_2048_P_HEX: str = (
 
 MODP_2048_P: int = int(MODP_2048_P_HEX, 16)
 
-# RFC 3526 Section 3: Subgroup Generator (g)
+# RFC 3526 Seção 3: Gerador do subgrupo (g)
 MODP_2048_G: int = 2
 
-# Subgroup order q = (p - 1) / 2 for Safe Prime Group 14
+# Ordem do subgrupo q = (p - 1) / 2 para o Grupo Primo Seguro 14
 MODP_2048_Q: int = (MODP_2048_P - 1) // 2
 
-# Cryptographic and Operational Invariants
+# Invariantes criptográficas e operacionais
 MIN_AUTHORITIES: int = 3
 DEFAULT_RSA_KEY_SIZE: int = 2048
 DEFAULT_RSA_PUBLIC_EXPONENT: int = 65537

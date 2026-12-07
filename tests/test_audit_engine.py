@@ -96,9 +96,7 @@ def election_fixture() -> dict[str, Any]:
     # Genesis block (index 0)
     genesis_ballot: dict[str, Any] = {"genesis": True}
     genesis_ts = "2026-11-22T10:00:00Z"
-    genesis_hash = _compute_block_hash(
-        GENESIS_PREVIOUS_HASH, 0, "SYSTEM_GENESIS", genesis_ballot, "", genesis_ts
-    )
+    genesis_hash = _compute_block_hash(GENESIS_PREVIOUS_HASH, 0, "SYSTEM_GENESIS", genesis_ballot, "", genesis_ts)
     blocks: list[dict[str, Any]] = [
         {
             "index": 0,

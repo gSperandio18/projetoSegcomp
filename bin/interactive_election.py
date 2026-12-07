@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""Interactive CLI Election Session.
+"""Sessão Interativa de Eleição via CLI.
 
-Provides a user-friendly, interactive terminal voting session based on the
-evoting architecture:
-  1. Setup authorities (DKG), joint public key (h), server & bulletin board.
-  2. Interactive menu to:
-     - Register voters (generating RSA-2048 keypairs).
-     - Cast votes (Exponential ElGamal per candidate, RSA-PSS sign, bulletin commit, receipt).
-     - Inspect public bulletin board status.
-     - Conclude voting & execute homomorphic tally and threshold discrete-log recovery.
+Fornece uma sessão de votação interativa no terminal baseada na arquitetura
+``evoting``:
+  1. Configurar autoridades (DKG), chave pública conjunta (``h``), servidor e quadro de avisos.
+  2. Menu interativo para:
+     - Registrar eleitores (gerando pares de chaves RSA-2048).
+     - Depositar votos (ElGamal Exponencial por candidato, assinatura RSA-PSS, registro no quadro e recibo).
+     - Inspecionar o status do quadro de avisos público.
+     - Concluir votação e executar apuração homomórfica e recuperação por logaritmo discreto.
 """
 
 from __future__ import annotations
@@ -37,66 +37,96 @@ from evoting.voter import Voter
 
 
 def print_banner(title: str) -> None:
-    """Print standard section banner."""
+    """Imprime um banner padrão de seção na saída padrão.
+
+    Args:
+        title (str): Título da seção a exibir.
+            Precondition: ``isinstance(title, str) and len(title) > 0``.
+    """
+    assert isinstance(title, str) and len(title) > 0, "title deve ser uma string não vazia."
+
     print("\n" + "=" * 74)
     print(f"  {title}")
     print("=" * 74)
 
 
 def setup_election(candidates: list[str]) -> tuple[ElectionServer, list[ElectionAuthority], int]:
-    """Initialize election authorities, joint public key, and server."""
+    """Inicializa autoridades eleitorais, chave pública conjunta e servidor.
+
+    Args:
+        candidates (list[str]): Lista de nomes dos candidatos.
+            Precondition: ``isinstance(candidates, list) and len(candidates) > 0``.
+
+    Returns:
+        tuple[ElectionServer, list[ElectionAuthority], int]: Tupla ``(server, authorities, joint_h)``.
+            Postcondition: ``isinstance(result, tuple) and len(result) == 3``.
+    """
+    assert isinstance(candidates, list) and len(candidates) > 0, "candidates deve ser uma lista não vazia."
+
     p = MODP_2048_P
     g = MODP_2048_G
 
-    print_banner("INITIALIZING ELECTION INFRASTRUCTURE (DKG)")
-    print(f"[*] RFC 3526 MODP-2048 Prime (p): {hex(p)[:24]}...")
-    print(f"[*] Subgroup Generator (g): {g}")
-    print(f"[*] Candidates: {', '.join(candidates)}")
+    print_banner("INICIALIZANDO INFRAESTRUTURA DA ELEIÇÃO (DKG)")
+    print(f"[*] Primo RFC 3526 MODP-2048 (p): {hex(p)[:24]}...")
+    print(f"[*] Gerador do Subgrupo (g): {g}")
+    print(f"[*] Candidatos: {', '.join(candidates)}")
 
     authorities = [
-        ElectionAuthority(1, p, g, name="Authority 1 (Electoral Court)"),
-        ElectionAuthority(2, p, g, name="Authority 2 (Independent Audit Board)"),
-        ElectionAuthority(3, p, g, name="Authority 3 (University Council)"),
+        ElectionAuthority(1, p, g, name="Autoridade 1 (Tribunal Eleitoral)"),
+        ElectionAuthority(2, p, g, name="Autoridade 2 (Comitê de Auditoria Independente)"),
+        ElectionAuthority(3, p, g, name="Autoridade 3 (Conselho Universitário)"),
     ]
 
     try:
         joint_h = compute_joint_public_key([a.public_key_h for a in authorities], p)
-        print(f"[✓] Synthesized Joint Public Key (h): {hex(joint_h)[:32]}...")
+        print(f"[✓] Chave Pública Conjunta Sintetizada (h): {hex(joint_h)[:32]}...")
     except NotImplementedError as err:
-        print(f"[!] STUB NOTICE (DKG): {err}")
-        print("[*] Using mock joint public key for interactive workflow...")
+        print(f"[!] AVISO DE STUB (DKG): {err}")
+        print("[*] Usando chave pública conjunta simulada para o fluxo interativo...")
         joint_h = pow(g, 987654321, p)
 
     server = ElectionServer(
         election_id="interactive_election_2026",
         candidates=candidates,
-        db_path=None,  # In-memory board for interactive CLI session
+        db_path=None,  # Quadro em memória para sessão interativa via CLI
         p=p,
         g=g,
     )
     server.set_joint_public_key(joint_h)
 
-    return server, authorities, joint_h
+    result = (server, authorities, joint_h)
+    assert isinstance(result, tuple) and len(result) == 3, "result deve conter 3 elementos."
+    return result
 
 
 def prompt_register_voter(server: ElectionServer, voters: dict[str, Voter]) -> None:
-    """Prompt user to register a new voter."""
-    print_banner("OPTION 1: REGISTER NEW VOTER")
-    voter_id = input("Enter new voter ID (e.g. voter_01): ").strip()
+    """Solicita ao usuário o registro de um novo eleitor.
+
+    Args:
+        server (ElectionServer): Instância do servidor eleitoral.
+            Precondition: ``isinstance(server, ElectionServer)``.
+        voters (dict[str, Voter]): Dicionário de eleitores registrados na sessão.
+            Precondition: ``isinstance(voters, dict)``.
+    """
+    assert isinstance(server, ElectionServer), "server deve ser um ElectionServer."
+    assert isinstance(voters, dict), "voters deve ser um dicionário."
+
+    print_banner("OPÇÃO 1: REGISTRAR NOVO ELEITOR")
+    voter_id = input("Digite o ID do novo eleitor (ex.: voter_01): ").strip()
 
     if not voter_id:
-        print("[!] Voter ID cannot be empty.")
+        print("[!] O ID do eleitor não pode ser vazio.")
         return
 
     if voter_id in server.registered_voters or voter_id in voters:
-        print(f"[!] Voter '{voter_id}' is already registered.")
+        print(f"[!] O eleitor '{voter_id}' já está registrado.")
         return
 
     voter = Voter(voter_id)
 
-    # Ensure voter has an RSA keypair even if crypto stubs are pending
+    # Garante que o eleitor possua um par de chaves RSA mesmo se stubs cripto estiverem pendentes
     if voter.public_key is None or voter._private_key is None:
-        print("[!] Generating RSA-2048 keypair (stub fallback)...")
+        print("[!] Gerando par de chaves RSA-2048 (fallback de stub)...")
         fallback_priv = rsa.generate_private_key(
             public_exponent=DEFAULT_RSA_PUBLIC_EXPONENT,
             key_size=DEFAULT_RSA_KEY_SIZE,
@@ -106,7 +136,7 @@ def prompt_register_voter(server: ElectionServer, voters: dict[str, Voter]) -> N
 
     server.register_voter(voter.voter_id, voter.public_key)
     voters[voter_id] = voter
-    print(f"[✓] Voter '{voter_id}' successfully registered with RSA-2048 public key.")
+    print(f"[✓] Eleitor '{voter_id}' registrado com sucesso com chave pública RSA-2048.")
 
 
 def build_ballot_ciphertexts(
@@ -117,7 +147,35 @@ def build_ballot_ciphertexts(
     g: int,
     voter_index: int,
 ) -> dict[str, dict[str, int]]:
-    """Encrypt candidate votes (1 for selected, 0 for others)."""
+    """Cifra os votos dos candidatos (``1`` para o selecionado, ``0`` para os demais).
+
+    Args:
+        selected_candidate (str): Nome do candidato escolhido.
+            Precondition: ``isinstance(selected_candidate, str) and selected_candidate in candidates``.
+        candidates (list[str]): Lista de todos os candidatos.
+            Precondition: ``isinstance(candidates, list) and len(candidates) > 0``.
+        joint_h (int): Chave pública conjunta ``h``.
+            Precondition: ``isinstance(joint_h, int)``.
+        p (int): Módulo primo ``p``.
+            Precondition: ``isinstance(p, int)``.
+        g (int): Gerador ``g``.
+            Precondition: ``isinstance(g, int)``.
+        voter_index (int): Índice do eleitor para geração de fator simulado em modo stub.
+            Precondition: ``isinstance(voter_index, int) and voter_index >= 0``.
+
+    Returns:
+        dict[str, dict[str, int]]: Mapa ``{candidato: {"c1": int, "c2": int}}``.
+            Postcondition: ``isinstance(result, dict) and len(result) == len(candidates)``.
+    """
+    assert isinstance(candidates, list) and len(candidates) > 0, "candidates deve ser uma lista não vazia."
+    assert isinstance(selected_candidate, str) and selected_candidate in candidates, (
+        "selected_candidate deve estar na lista de candidatos."
+    )
+    assert isinstance(joint_h, int), "joint_h deve ser um inteiro."
+    assert isinstance(p, int), "p deve ser um inteiro."
+    assert isinstance(g, int), "g deve ser um inteiro."
+    assert isinstance(voter_index, int) and voter_index >= 0, "voter_index deve ser um inteiro não negativo."
+
     encrypted_ballot: dict[str, dict[str, int]] = {}
     choices = {cand: (1 if cand == selected_candidate else 0) for cand in candidates}
 
@@ -126,14 +184,17 @@ def build_ballot_ciphertexts(
             cipher = encrypt_vote(vote_bit, joint_h, p, g)
             encrypted_ballot[cand] = {"c1": cipher.c1, "c2": cipher.c2}
     except NotImplementedError as err:
-        print(f"[!] STUB NOTICE (ElGamal): {err}")
-        print("[*] Generating simulated ElGamal ciphertexts...")
+        print(f"[!] AVISO DE STUB (ElGamal): {err}")
+        print("[*] Gerando textos cifrados ElGamal simulados...")
         for idx, (cand, vote_bit) in enumerate(choices.items()):
             mock_r = 12345 + voter_index * 100 + idx
             c1_val = pow(g, mock_r, p)
             c2_val = (pow(g, vote_bit, p) * pow(joint_h, mock_r, p)) % p
             encrypted_ballot[cand] = {"c1": c1_val, "c2": c2_val}
 
+    assert isinstance(encrypted_ballot, dict) and len(encrypted_ballot) == len(candidates), (
+        "encrypted_ballot deve conter todos os candidatos."
+    )
     return encrypted_ballot
 
 
@@ -145,23 +206,45 @@ def prompt_cast_vote(
     g: int,
     candidates: list[str],
 ) -> None:
-    """Prompt user to select a registered voter and cast an encrypted vote."""
-    print_banner("OPTION 2: CAST A VOTE")
+    """Solicita ao usuário selecionar um eleitor registrado e depositar um voto cifrado.
+
+    Args:
+        server (ElectionServer): Instância do servidor eleitoral.
+            Precondition: ``isinstance(server, ElectionServer)``.
+        voters (dict[str, Voter]): Dicionário de eleitores registrados.
+            Precondition: ``isinstance(voters, dict)``.
+        joint_h (int): Chave pública conjunta ``h``.
+            Precondition: ``isinstance(joint_h, int)``.
+        p (int): Módulo primo ``p``.
+            Precondition: ``isinstance(p, int)``.
+        g (int): Gerador ``g``.
+            Precondition: ``isinstance(g, int)``.
+        candidates (list[str]): Lista de candidatos disponíveis.
+            Precondition: ``isinstance(candidates, list) and len(candidates) > 0``.
+    """
+    assert isinstance(server, ElectionServer), "server deve ser um ElectionServer."
+    assert isinstance(voters, dict), "voters deve ser um dicionário."
+    assert isinstance(joint_h, int), "joint_h deve ser um inteiro."
+    assert isinstance(p, int), "p deve ser um inteiro."
+    assert isinstance(g, int), "g deve ser um inteiro."
+    assert isinstance(candidates, list) and len(candidates) > 0, "candidates deve ser uma lista não vazia."
+
+    print_banner("OPÇÃO 2: DEPOSITAR VOTO")
 
     if not voters:
-        print("[!] No voters registered yet. Please register a voter first (Option 1).")
+        print("[!] Nenhum eleitor registrado ainda. Registre um eleitor primeiro (Opção 1).")
         return
 
     eligible_voters = [vid for vid in voters if vid not in server.cast_voter_ids]
     if not eligible_voters:
-        print("[!] All registered voters have already cast their ballots.")
+        print("[!] Todos os eleitores registrados já depositaram seus votos.")
         return
 
-    print("Eligible registered voters:")
+    print("Eleitores registrados elegíveis:")
     for idx, vid in enumerate(eligible_voters, start=1):
         print(f"  [{idx}] {vid}")
 
-    voter_choice = input(f"Select voter [1-{len(eligible_voters)}] or enter ID directly: ").strip()
+    voter_choice = input(f"Selecione o eleitor [1-{len(eligible_voters)}] ou digite o ID diretamente: ").strip()
     selected_voter_id = ""
 
     if voter_choice.isdigit():
@@ -172,32 +255,30 @@ def prompt_cast_vote(
         selected_voter_id = voter_choice
 
     if not selected_voter_id:
-        print("[!] Invalid voter selection.")
+        print("[!] Seleção de eleitor inválida.")
         return
 
-    # Check unicity guard
+    # Verifica guarda de unicidade
     if selected_voter_id in server.cast_voter_ids:
-        print(
-            f"[!] REJECTED: Voter '{selected_voter_id}' has already voted (Double voting prevented)!"
-        )
+        print(f"[!] REJEITADO: O eleitor '{selected_voter_id}' já votou (Voto duplo impedido)!")
         return
 
     voter = voters[selected_voter_id]
 
-    # Candidate selection
-    print(f"\nBallot for voter '{selected_voter_id}':")
+    # Seleção de candidato
+    print(f"\nCédula para o eleitor '{selected_voter_id}':")
     for idx, cand in enumerate(candidates, start=1):
         print(f"  [{idx}] {cand}")
 
-    cand_input = input(f"Choose a candidate [1-{len(candidates)}]: ").strip()
+    cand_input = input(f"Escolha um candidato [1-{len(candidates)}]: ").strip()
     if not cand_input.isdigit() or not (1 <= int(cand_input) <= len(candidates)):
-        print("[!] Invalid candidate selection. Ballot submission aborted.")
+        print("[!] Seleção de candidato inválida. Envio da cédula abortado.")
         return
 
     selected_candidate = candidates[int(cand_input) - 1]
-    print(f"[*] Voting for: {selected_candidate}")
+    print(f"[*] Votando em: {selected_candidate}")
 
-    # Encrypt ballot
+    # Cifra a cédula
     encrypted_ballot = build_ballot_ciphertexts(
         selected_candidate=selected_candidate,
         candidates=candidates,
@@ -207,39 +288,46 @@ def prompt_cast_vote(
         voter_index=len(server.cast_voter_ids),
     )
 
-    # Sign ballot
+    # Assina a cédula
     try:
         signature = voter.sign_ballot(encrypted_ballot)
     except NotImplementedError:
         signature = b"MOCK_INTERACTIVE_RSA_SIGNATURE"
 
-    # Cast to server
+    # Envia ao servidor
     try:
         receipt = server.cast_ballot(
             voter_id=selected_voter_id,
             encrypted_ballot=encrypted_ballot,
             signature=signature,
         )
-        print("\n[✓] Ballot successfully recorded on bulletin board!")
-        print(f"    - Block Index:   #{receipt.block_index}")
-        print(f"    - Block Hash:    {receipt.block_hash}")
-        print(f"    - Receipt ID:    {receipt.receipt_id}")
-        print(f"    - Timestamp:     {receipt.issued_at}")
-        print(f"    - Server Sig:    {receipt.server_signature_hex[:32]}...")
+        print("\n[✓] Cédula registrada com sucesso no quadro de avisos!")
+        print(f"    - Índice do Bloco:       #{receipt.block_index}")
+        print(f"    - Hash do Bloco:         {receipt.block_hash}")
+        print(f"    - ID do Recibo:          {receipt.receipt_id}")
+        print(f"    - Carimbo de Data/Hora:  {receipt.issued_at}")
+        print(f"    - Assinatura Servidor:   {receipt.server_signature_hex[:32]}...")
     except ValueError as err:
-        print(f"[!] Error casting ballot: {err}")
+        print(f"[!] Erro ao depositar cédula: {err}")
 
 
 def show_bulletin_board(server: ElectionServer) -> None:
-    """Display current bulletin board status."""
-    print_banner("OPTION 3: BULLETIN BOARD STATUS")
+    """Exibe o status atual do quadro de avisos público.
+
+    Args:
+        server (ElectionServer): Instância do servidor eleitoral.
+            Precondition: ``isinstance(server, ElectionServer)``.
+    """
+    assert isinstance(server, ElectionServer), "server deve ser um ElectionServer."
+
+    print_banner("OPÇÃO 3: STATUS DO QUADRO DE AVISOS")
     chain = server.get_public_ledger()
-    print(f"Total committed blocks: {len(chain)} (including Genesis)\n")
+    print(f"Total de blocos registrados: {len(chain)} (incluindo Gênesis)\n")
 
     for block in chain:
         print(
-            f"Block #{block.index:02d} | Voter: {block.voter_id:<12} | "
-            f"Prev: {block.previous_hash[:16]}... | Hash: {block.block_hash[:16]}..."
+            f"Bloco #{block.index:02d} | Eleitor: {block.voter_id:<12} | "
+            f"Ant: {block.previous_hash[:16]}... | Hash: {block.block_hash[:16]}..."
         )
 
 
@@ -251,17 +339,39 @@ def tally_election(
     g: int,
     voters: dict[str, Voter] | None = None,
 ) -> None:
-    """Aggregate homomorphically, decrypt through authorities, and announce results."""
-    print_banner("OPTION 4: CONCLUDE VOTING & HOMOMORPHIC TALLY")
+    """Executa agregação homomórfica, decifragem pelas autoridades e anúncio dos resultados.
+
+    Args:
+        server (ElectionServer): Instância do servidor eleitoral.
+            Precondition: ``isinstance(server, ElectionServer)``.
+        authorities (list[ElectionAuthority]): Lista de autoridades eleitorais.
+            Precondition: ``isinstance(authorities, list) and len(authorities) > 0``.
+        candidates (list[str]): Lista de candidatos.
+            Precondition: ``isinstance(candidates, list) and len(candidates) > 0``.
+        p (int): Módulo primo ``p``.
+            Precondition: ``isinstance(p, int)``.
+        g (int): Gerador ``g``.
+            Precondition: ``isinstance(g, int)``.
+        voters (dict[str, Voter] | None, optional): Mapa de eleitores para exportação de auditoria.
+            Precondition: ``voters is None or isinstance(voters, dict)``.
+    """
+    assert isinstance(server, ElectionServer), "server deve ser um ElectionServer."
+    assert isinstance(authorities, list) and len(authorities) > 0, "authorities deve ser uma lista não vazia."
+    assert isinstance(candidates, list) and len(candidates) > 0, "candidates deve ser uma lista não vazia."
+    assert isinstance(p, int), "p deve ser um inteiro."
+    assert isinstance(g, int), "g deve ser um inteiro."
+    assert voters is None or isinstance(voters, dict), "voters deve ser None ou dicionário."
+
+    print_banner("OPÇÃO 4: CONCLUIR VOTAÇÃO E APURAÇÃO HOMOMÓRFICA")
     chain = server.get_public_ledger()
 
     if len(chain) <= 1:
-        print("[!] No votes have been cast yet. Cannot perform tally.")
+        print("[!] Nenhum voto foi depositado ainda. Não é possível realizar a apuração.")
         return
 
-    print(f"[*] Aggregating {len(chain) - 1} cast ballots homomorphically...")
+    print(f"[*] Agregando {len(chain) - 1} cédulas depositadas homomorficamente...")
 
-    # Homomorphic aggregation for each candidate
+    # Agregação homomórfica para cada candidato
     tallies: dict[str, EncryptedVote] = {}
     for cand in candidates:
         prod_c1 = 1
@@ -271,10 +381,10 @@ def tally_election(
             prod_c1 = (prod_c1 * c_data["c1"]) % p
             prod_c2 = (prod_c2 * c_data["c2"]) % p
         tallies[cand] = EncryptedVote(c1=prod_c1, c2=prod_c2)
-        print(f"[+] Aggregated Ciphertext for '{cand}': C1={hex(prod_c1)[:20]}...")
+        print(f"[+] Texto Cifrado Agregado para '{cand}': C1={hex(prod_c1)[:20]}...")
 
-    # Authority partial decryptions
-    print("\n[*] Requesting partial decryption shares from 3 authorities...")
+    # Decifragens parciais das autoridades
+    print("\n[*] Solicitando parcelas de decifragem parcial das 3 autoridades...")
     results: dict[str, int] = {}
     candidate_shares: dict[str, list[int]] = {}
     try:
@@ -294,21 +404,20 @@ def tally_election(
             )
             results[cand] = count
     except NotImplementedError as err:
-        print(f"[!] STUB NOTICE (Decryption): {err}")
-        print("[*] Displaying simulated result counts based on cast ballots...")
-        # Graceful fallback: count votes recorded in ballot_data for presentation
+        print(f"[!] AVISO DE STUB (Decifragem): {err}")
+        print("[*] Exibindo contagens simuladas com base nas cédulas depositadas...")
+        # Fallback: conta votos simulados para apresentação
         for cand in candidates:
             simulated = 0
             for block in chain[1:]:
-                # If mock plaintext bit is available, count it
                 if block.ballot_data.get(cand):
-                    simulated += 1 if "Alice" in cand else 0  # fallback demo distribution
+                    simulated += 1 if "Alice" in cand else 0
             results[cand] = simulated
             candidate_shares[cand] = [1, 1, 1]
 
-    print_banner("FINAL ELECTION RESULTS")
+    print_banner("RESULTADOS FINAIS DA ELEIÇÃO")
     for cand in candidates:
-        print(f"  • {cand:<20}: {results.get(cand, 0)} votes")
+        print(f"  • {cand:<20}: {results.get(cand, 0)} votos")
 
     max_votes = -1
     winners: list[str] = []
@@ -320,13 +429,13 @@ def tally_election(
             winners.append(cand)
 
     if len(winners) == 1:
-        print(f"\n[★] WINNER: {winners[0]} with {max_votes} vote(s)!")
+        print(f"\n[★] VENCEDOR: {winners[0]} com {max_votes} voto(s)!")
     elif len(winners) > 1 and max_votes > 0:
-        print(f"\n[★] TIE: {', '.join(winners)} with {max_votes} vote(s) each!")
+        print(f"\n[★] EMPATE: {', '.join(winners)} com {max_votes} voto(s) cada!")
     else:
-        print("\n[★] Result announced successfully.")
+        print("\n[★] Resultado anunciado com sucesso.")
 
-    # Save election data bundle for audit_cli into artifacts directory
+    # Salva pacote de dados da eleição para o audit_cli no diretório artifacts
     artifacts_dir = "artifacts"
     os.makedirs(artifacts_dir, exist_ok=True)
     out_file = os.path.join(artifacts_dir, "interactive_election_data.json")
@@ -335,39 +444,35 @@ def tally_election(
         "election_id": server.election_id,
         "candidates": candidates,
         "blocks": [b.to_dict() for b in chain],
-        "voter_registry": {
-            vid: (v.public_key_pem if v.public_key_pem else "") for vid, v in (voters or {}).items()
-        },
+        "voter_registry": {vid: (v.public_key_pem if v.public_key_pem else "") for vid, v in (voters or {}).items()},
         "candidate_shares": candidate_shares,
         "announced_results": results,
     }
     with open(out_file, "w", encoding="utf-8") as f:
         json.dump(audit_bundle, f, indent=2)
-    print(f"\n[✓] Exported interactive election audit package to '{out_file}'.")
-    # Save election data bundle for audit_cli
+    print(f"\n[✓] Pacote de auditoria da eleição interativa exportado para '{out_file}'.")
+    # Salva pacote de dados da eleição para o audit_cli na raiz
     audit_bundle = {
         "election_id": server.election_id,
         "candidates": candidates,
         "blocks": [b.to_dict() for b in chain],
-        "voter_registry": {
-            vid: (v.public_key_pem if v.public_key_pem else "") for vid, v in (voters or {}).items()
-        },
+        "voter_registry": {vid: (v.public_key_pem if v.public_key_pem else "") for vid, v in (voters or {}).items()},
         "candidate_shares": candidate_shares,
         "announced_results": results,
     }
     with open("interactive_election_data.json", "w", encoding="utf-8") as f:
         json.dump(audit_bundle, f, indent=2)
-    print("\n[✓] Exported interactive election audit package to 'interactive_election_data.json'.")
+    print("\n[✓] Pacote de auditoria da eleição interativa exportado para 'interactive_election_data.json'.")
 
 
 def run_interactive_session() -> None:
-    """Run the main interactive menu loop."""
+    """Executa o loop principal do menu interativo."""
     print("=" * 74)
-    print("      VERIFIABLE ELECTRONIC VOTING SYSTEM — INTERACTIVE CLI")
+    print("    SISTEMA DE VOTAÇÃO ELETRÔNICA VERIFICÁVEL — CLI INTERATIVA")
     print("=" * 74)
 
     default_candidates = ["Alice", "Bob"]
-    cand_input = input("Enter candidates separated by commas [default: Alice, Bob]: ").strip()
+    cand_input = input("Digite os candidatos separados por vírgula [padrão: Alice, Bob]: ").strip()
     if cand_input:
         candidates = [c.strip() for c in cand_input.split(",") if c.strip()]
     else:
@@ -377,14 +482,14 @@ def run_interactive_session() -> None:
     voters: dict[str, Voter] = {}
 
     while True:
-        print_banner("MAIN MENU")
-        print("  [1] Register a new voter")
-        print("  [2] Cast an encrypted ballot")
-        print("  [3] Inspect bulletin board status")
-        print("  [4] Conclude voting & compute homomorphic tally")
-        print("  [5] Exit / Abort")
+        print_banner("MENU PRINCIPAL")
+        print("  [1] Registrar um novo eleitor")
+        print("  [2] Depositar uma cédula cifrada")
+        print("  [3] Inspecionar status do quadro de avisos")
+        print("  [4] Concluir votação e calcular apuração homomórfica")
+        print("  [5] Sair / Abortar")
 
-        choice = input("\nSelect an option [1-5]: ").strip()
+        choice = input("\nSelecione uma opção [1-5]: ").strip()
 
         if choice == "1":
             prompt_register_voter(server, voters)
@@ -396,18 +501,18 @@ def run_interactive_session() -> None:
             tally_election(server, authorities, candidates, server.p, server.g, voters=voters)
             break
         elif choice == "5":
-            print("\nExiting interactive voting session. Goodbye!")
+            print("\nEncerrando sessão interativa de votação. Até logo!")
             sys.exit(0)
         else:
-            print("[!] Invalid option. Please choose between 1 and 5.")
+            print("[!] Opção inválida. Escolha entre 1 e 5.")
 
 
 def main() -> None:
-    """Main CLI entrypoint."""
+    """Ponto de entrada principal da CLI."""
     try:
         run_interactive_session()
     except (KeyboardInterrupt, EOFError):
-        print("\n\nSession terminated by user.")
+        print("\n\nSessão encerrada pelo usuário.")
         sys.exit(0)
 
 
